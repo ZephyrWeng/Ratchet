@@ -1,0 +1,121 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"secmcp/internal/engine/external"
+)
+
+func writeConfig(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Workers <= 0 {
+		t.Errorf("workers default missing")
+	}
+	reg, names, err := cfg.Registry()
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+	// The default set is the offline one: the SARIF ingester plus the demo
+	// engine, so the service can be exercised with no scanner installed.
+	if len(names) != 2 || names[0] != "sarif" || names[1] != "mock" {
+		t.Errorf("unexpected default engines: %v", names)
+	}
+	if _, ok := reg.Get("sarif"); !ok {
+		t.Error("sarif ingester not registered")
+	}
+	if _, ok := reg.Get("mock"); !ok {
+		t.Error("demo engine not registered by default")
+	}
+}
+
+func TestLoadParsesExternalEngine(t *testing.T) {
+	path := writeConfig(t, `{
+	  "workers": 2,
+	  "extensions": [".java"],
+	  "engines": [
+	    {"name": "semgrep", "kind": "sast", "argv": ["semgrep", "--sarif", "{out}", "{dir}"], "out": "r.sarif", "timeout": "90s"}
+	  ]
+	}`)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	reg, names, err := cfg.Registry()
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+	if len(names) != 2 {
+		t.Fatalf("expected sarif + semgrep, got %v", names)
+	}
+
+	a, ok := reg.Get("semgrep")
+	if !ok {
+		t.Fatal("external engine not registered")
+	}
+	e, ok := a.(*external.Engine)
+	if !ok {
+		t.Fatalf("wrong adapter type %T", a)
+	}
+	if len(e.Argv) != 4 || e.OutName != "r.sarif" {
+		t.Errorf("engine not built correctly: %+v", e)
+	}
+	if e.Timeout.Seconds() != 90 {
+		t.Errorf("timeout not parsed: %v", e.Timeout)
+	}
+}
+
+func TestEngineWithoutArgvBecomesFixture(t *testing.T) {
+	path := writeConfig(t, `{"engines":[{"name":"mock"}]}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	reg, _, err := cfg.Registry()
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+	if _, ok := reg.Get("mock"); !ok {
+		t.Fatal("fixture engine not registered")
+	}
+}
+
+func TestUnknownKindIsRejected(t *testing.T) {
+	path := writeConfig(t, `{"engines":[{"name":"x","kind":"dast","argv":["x"]}]}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("unknown engine kind must be rejected at startup, not at scan time")
+	}
+}
+
+func TestBadTimeoutIsRejected(t *testing.T) {
+	path := writeConfig(t, `{"engines":[{"name":"x","argv":["x"],"timeout":"soon"}]}`)
+	cfg, _ := Load(path)
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("bad timeout must be rejected at startup")
+	}
+}
+
+func TestExtensionsDefault(t *testing.T) {
+	cfg := &Config{}
+	if got := cfg.ExtensionsOrDefault(); len(got) == 0 {
+		t.Fatal("expected default extensions")
+	}
+}

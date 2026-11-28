@@ -1,0 +1,153 @@
+// Package config loads deployment configuration. Everything that differs
+// between environments — which scanners exist, where they write, which model
+// endpoint is reachable — lives here rather than in code.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"time"
+
+	"secmcp/internal/engine"
+	"secmcp/internal/engine/external"
+	"secmcp/internal/engine/mock"
+	"secmcp/internal/engine/sarifdir"
+)
+
+type Engine struct {
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Argv       []string `json:"argv"`
+	Out        string   `json:"out"`
+	Timeout    string   `json:"timeout"`
+	KeepReport bool     `json:"keep_report"`
+}
+
+type SandboxConfig struct {
+	Type        string `json:"type"`
+	Namespace   string `json:"namespace"`
+	Image       string `json:"image"`
+	CPULimit    string `json:"cpu_limit"`
+	MemLimit    string `json:"mem_limit"`
+	AllowEgress bool   `json:"allow_egress"`
+}
+
+type GitLabConfig struct {
+	Enabled      bool   `json:"enabled"`
+	BaseURL      string `json:"base_url"`
+	ProjectID    string `json:"project_id"`
+	RemoteURL    string `json:"remote_url"`
+	TargetBranch string `json:"target_branch"`
+	// TokenEnv names the environment variable holding the token, so the secret
+	// never lands in the config file.
+	TokenEnv string `json:"token_env"`
+}
+
+type StorageConfig struct {
+	Type    string `json:"type"`    // file (default) or postgres
+	DSNEnv  string `json:"dsn_env"` // name of the env var holding the DSN
+	DataDir string `json:"data_dir"`
+}
+
+type Config struct {
+	Engines      []Engine      `json:"engines"`
+	Storage      StorageConfig `json:"storage"`
+	Sandbox      SandboxConfig `json:"sandbox"`
+	GitLab       GitLabConfig  `json:"gitlab"`
+	RescanEngine string        `json:"rescan_engine"`
+	Extensions   []string      `json:"extensions"`
+	Workers      int           `json:"workers"`
+	RepoRoot     string        `json:"repo_root"`
+	DataDir      string        `json:"data_dir"`
+}
+
+// Load reads a config file. An empty path yields the built-in defaults, which
+// are enough to run the service offline: the SARIF directory ingester plus a
+// deterministic mock engine.
+func Load(path string) (*Config, error) {
+	cfg := &Config{Workers: 4}
+	if path == "" {
+		return cfg, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config %s: %w", path, err)
+	}
+	if err := json.Unmarshal(data, cfg); err != nil {
+		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if cfg.Workers <= 0 {
+		cfg.Workers = 4
+	}
+	return cfg, nil
+}
+
+// Registry builds the engine set. The SARIF directory ingester is always
+// present because it is the zero-dependency path that makes an end-to-end run
+// possible before any scanner is installed.
+func (c *Config) Registry() (*engine.Registry, []string, error) {
+	reg := engine.NewRegistry()
+	reg.Register(sarifdir.New("sarif", ""))
+	names := []string{"sarif"}
+
+	// With no engine list configured, keep the offline demo engine available so
+	// the service can be exercised end-to-end before any scanner is installed.
+	if len(c.Engines) == 0 {
+		reg.Register(mock.NewDemo("mock"))
+		names = append(names, "mock")
+	}
+
+	for _, e := range c.Engines {
+		if e.Name == "" {
+			return nil, nil, fmt.Errorf("engine entry without a name")
+		}
+
+		kind, err := parseKind(e.Kind)
+		if err != nil {
+			return nil, nil, fmt.Errorf("engine %s: %w", e.Name, err)
+		}
+
+		// No argv means "built-in fixture engine", which is what the demo and
+		// the tests use. Anything else must be an executable.
+		if len(e.Argv) == 0 {
+			reg.Register(mock.NewDemo(e.Name))
+			names = append(names, e.Name)
+			continue
+		}
+
+		timeout := 10 * time.Minute
+		if e.Timeout != "" {
+			parsed, err := time.ParseDuration(e.Timeout)
+			if err != nil {
+				return nil, nil, fmt.Errorf("engine %s: bad timeout %q", e.Name, e.Timeout)
+			}
+			timeout = parsed
+		}
+
+		reg.Register(&external.Engine{
+			NameStr: e.Name, KindHint: kind, Argv: e.Argv,
+			OutName: e.Out, Timeout: timeout, KeepReport: e.KeepReport,
+		})
+		names = append(names, e.Name)
+	}
+
+	return reg, names, nil
+}
+
+func parseKind(raw string) (engine.Kind, error) {
+	switch engine.Kind(raw) {
+	case "", engine.KindSAST:
+		return engine.KindSAST, nil
+	case engine.KindSCA:
+		return engine.KindSCA, nil
+	}
+	return "", fmt.Errorf("unknown kind %q (want sast or sca)", raw)
+}
+
+func (c *Config) ExtensionsOrDefault() []string {
+	if len(c.Extensions) == 0 {
+		return []string{".java", ".kt"}
+	}
+	return c.Extensions
+}
