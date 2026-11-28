@@ -1,0 +1,66 @@
+{
+  "workers": 2,
+  "rescan_engine": "semgrep",
+  "extensions": [
+    ".java",
+    ".kt"
+  ],
+  "storage": {
+    "type": "file"
+  },
+  "sandbox": {
+    "type": "local"
+  },
+  "engines": [
+    {
+      "name": "semgrep",
+      "kind": "sast",
+      "argv": [
+        "docker",
+        "run",
+        "--rm",
+        "-v",
+        "{dir}:/src",
+        "-w",
+        "/src",
+        "semgrep/semgrep",
+        "semgrep",
+        "--config",
+        "p/java",
+        "--config",
+        "p/secrets",
+        "--sarif",
+        "-o",
+        "/src/semgrep.sarif",
+        "."
+      ],
+      "out": "semgrep.sarif",
+      "timeout": "10m"
+    },
+    {
+      "name": "trivy",
+      "kind": "sca",
+      "argv": [
+        "docker",
+        "run",
+        "--rm",
+        "-v",
+        "{dir}:/src",
+        "-w",
+        "/src",
+        "aquasec/trivy",
+        "fs",
+        "--scanners",
+        "vuln",
+        "--quiet",
+        "--format",
+        "sarif",
+        "-o",
+        "/src/trivy.sarif",
+        "."
+      ],
+      "out": "trivy.sarif",
+      "timeout": "10m"
+    }
+  ]
+}

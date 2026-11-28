@@ -1,0 +1,24 @@
+# Build from the repository root:
+#   docker build -f deploy/Dockerfile -t secmcp:dev .
+FROM golang:1.25-alpine AS build
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-s -w -X main.version=${VERSION}" \
+    -o /out/secmcp ./cmd/secmcp
+
+FROM alpine:3.20
+
+# git is not optional: scope resolution and the sandbox both shell out to it.
+RUN apk add --no-cache git ca-certificates tzdata \
+    && adduser -D -u 10001 secmcp
+
+COPY --from=build /out/secmcp /usr/local/bin/secmcp
+
+USER secmcp
+ENTRYPOINT ["/usr/local/bin/secmcp"]
