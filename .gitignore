@@ -1,0 +1,16 @@
+# build artifacts
+out/
+*.exe
+target/
+
+# local run data
+.secmcp-data/
+.secmcp/
+*.sarif
+
+# generated fixtures: fetch-oss downloads log4j sources on demand
+examples/oss-java/
+examples/.oss-sources.jar
+
+# document pipeline intermediates (the delivered files live in deliverables/)
+output/
