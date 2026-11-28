@@ -96,7 +96,7 @@ func (Local) Prepare(ctx context.Context, spec Spec) (Session, error) {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return Session{}, err
 	}
-	dir, err := os.MkdirTemp(base, "secmcp-fix-")
+	dir, err := os.MkdirTemp(base, "ratchet-fix-")
 	if err != nil {
 		return Session{}, err
 	}

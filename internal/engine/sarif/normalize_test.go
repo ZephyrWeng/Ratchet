@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 func TestNormalizeSample(t *testing.T) {

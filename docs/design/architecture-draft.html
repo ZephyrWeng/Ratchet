@@ -227,8 +227,8 @@
   <section>
     <div class="sec-head"><span class="sec-no">02</span><h2>模块目录</h2></div>
     <p class="sec-desc">按"变更频率"切分：<code>core</code> 最稳定、<code>engine</code> 增删最频繁，两者之间用统一模型隔开。</p>
-<pre>sec-mcp/
-├── <span class="f">cmd/secmcp/main.go</span>          <span class="c"># 只做装配：读配置、连依赖、起 server</span>
+<pre>ratchet/
+├── <span class="f">cmd/ratchet/main.go</span>          <span class="c"># 只做装配：读配置、连依赖、起 server</span>
 ├── <span class="f">internal/</span>
 │   ├── <span class="n">mcp/</span>                    <span class="c"># 协议层：tool 定义、schema、错误码、分页</span>
 │   │   ├── server.go            <span class="c"># Streamable HTTP + mTLS + 鉴权中间件</span>

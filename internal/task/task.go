@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"secmcp/internal/core/coverage"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/coverage"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
 )
 
 // Type separates the two kinds of work that share one lifecycle table.

@@ -3,7 +3,7 @@ package dedup
 import (
 	"testing"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 func TestCrossEngineAssertionsMergeIntoOneFinding(t *testing.T) {

@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 
-	"secmcp/internal/core/dedup"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/fix"
+	"ratchet/internal/core/dedup"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/fix"
 )
 
 type Scanner struct {

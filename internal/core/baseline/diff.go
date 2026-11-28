@@ -2,7 +2,7 @@
 // which vulnerabilities did this change introduce, and which are old news.
 package baseline
 
-import "secmcp/internal/core/vuln"
+import "ratchet/internal/core/vuln"
 
 // Result buckets the comparison. Counts are derived from these slices rather
 // than tracked separately, so they cannot disagree with the findings.

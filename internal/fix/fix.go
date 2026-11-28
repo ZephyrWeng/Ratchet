@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/sandbox"
-	"secmcp/internal/task"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/sandbox"
+	"ratchet/internal/task"
 )
 
 const (

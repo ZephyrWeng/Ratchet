@@ -1,7 +1,7 @@
 // Package sarifdir ingests pre-generated SARIF reports from a directory.
 //
 // This is the bridge to the workflow already agreed on: run Semgrep/Trivy in a
-// container, drop the .sarif files into <repo>/.secmcp/reports, and the pipeline
+// container, drop the .sarif files into <repo>/.ratchet/reports, and the pipeline
 // picks them up. No engine binary, no network, no license — which is exactly
 // what makes the first end-to-end run possible.
 package sarifdir
@@ -16,9 +16,9 @@ import (
 	"sort"
 	"strings"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/sarif"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/sarif"
 )
 
 type Engine struct {
@@ -50,7 +50,7 @@ func (e *Engine) Version(context.Context) (string, error) { return "sarif-2.1.0"
 func (e *Engine) Scan(ctx context.Context, req engine.Request) (engine.Artifact, error) {
 	dir := e.Dir
 	if dir == "" {
-		dir = filepath.Join(".secmcp", "reports")
+		dir = filepath.Join(".ratchet", "reports")
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(req.RepoDir, dir)

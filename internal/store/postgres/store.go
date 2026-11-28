@@ -17,8 +17,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/task"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/task"
 )
 
 // Statements are constants so tests can assert the exact text that ships.

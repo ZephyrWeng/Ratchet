@@ -7,7 +7,7 @@
   ],
   "storage": {
     "type": "postgres",
-    "dsn_env": "SECMCP_PG_DSN"
+    "dsn_env": "RATCHET_PG_DSN"
   },
   "sandbox": {
     "type": "local"

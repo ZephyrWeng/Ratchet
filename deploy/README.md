@@ -57,7 +57,7 @@ medium CWE-328  NameUtil.java:43               弱哈希
 ## 端口与命名
 
 - PostgreSQL 映射到宿主机 **5433**，避免和本机已装的 5432 冲突
-- 容器名 `secmcp-postgres`，卷 `secmcp_pgdata`（`make docker-down` 会连卷一起删）
+- 容器名 `ratchet-postgres`，卷 `ratchet_pgdata`（`make docker-down` 会连卷一起删）
 
 ## 扫描器怎么被调用
 
@@ -88,7 +88,7 @@ medium CWE-328  NameUtil.java:43               弱哈希
 
 ## 已知限制
 
-- **secmcp 跑在宿主机**，不在容器里。容器化它需要把 docker socket 和宿主机路径都映射进去，
+- **ratchet 跑在宿主机**，不在容器里。容器化它需要把 docker socket 和宿主机路径都映射进去，
   那是另一套复杂问题（docker-outside-of-docker 的路径映射），等 K8s 沙箱那步一起解决。
 - **镜像没有固定 digest**，第一次联调够用；要进 CI 就必须钉到 `@sha256:`。
 - **trivy 首次运行会下载漏洞库**（约 60 MB），内网环境要提前离线打包。

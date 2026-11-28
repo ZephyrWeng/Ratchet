@@ -1,5 +1,5 @@
 # Build from the repository root:
-#   docker build -f deploy/Dockerfile -t secmcp:dev .
+#   docker build -f deploy/Dockerfile -t ratchet:dev .
 FROM golang:1.25-alpine AS build
 
 WORKDIR /src
@@ -10,15 +10,15 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
-    -o /out/secmcp ./cmd/secmcp
+    -o /out/ratchet ./cmd/ratchet
 
 FROM alpine:3.20
 
 # git is not optional: scope resolution and the sandbox both shell out to it.
 RUN apk add --no-cache git ca-certificates tzdata \
-    && adduser -D -u 10001 secmcp
+    && adduser -D -u 10001 ratchet
 
-COPY --from=build /out/secmcp /usr/local/bin/secmcp
+COPY --from=build /out/ratchet /usr/local/bin/ratchet
 
-USER secmcp
-ENTRYPOINT ["/usr/local/bin/secmcp"]
+USER ratchet
+ENTRYPOINT ["/usr/local/bin/ratchet"]

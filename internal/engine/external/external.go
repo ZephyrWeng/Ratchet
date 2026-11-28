@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/sarif"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/sarif"
 )
 
 // Runner exists so the adapter can be tested without spawning processes.
@@ -86,7 +86,7 @@ func (e *Engine) Scan(ctx context.Context, req engine.Request) (engine.Artifact,
 
 	outName := e.OutName
 	if outName == "" {
-		outName = "secmcp-report.sarif"
+		outName = "ratchet-report.sarif"
 	}
 	outPath := filepath.Join(req.RepoDir, outName)
 

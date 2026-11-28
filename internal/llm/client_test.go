@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/fix"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/fix"
 )
 
 func planRequest() fix.PlanRequest {

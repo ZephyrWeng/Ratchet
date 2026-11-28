@@ -8,10 +8,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"secmcp/internal/api"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/sandbox"
-	"secmcp/internal/task"
+	"ratchet/internal/api"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/sandbox"
+	"ratchet/internal/task"
 )
 
 const (

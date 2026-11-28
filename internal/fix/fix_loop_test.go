@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/sandbox"
-	"secmcp/internal/task"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/sandbox"
+	"ratchet/internal/task"
 )
 
 type fakeSandbox struct {

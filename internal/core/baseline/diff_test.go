@@ -3,7 +3,7 @@ package baseline
 import (
 	"testing"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 func finding(id, fp string, st vuln.Status) vuln.Finding {

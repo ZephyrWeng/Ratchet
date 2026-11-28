@@ -11,8 +11,8 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/task"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/task"
 )
 
 func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {

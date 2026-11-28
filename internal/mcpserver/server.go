@@ -13,10 +13,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"secmcp/internal/api"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/engine"
-	"secmcp/internal/task"
+	"ratchet/internal/api"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/engine"
+	"ratchet/internal/task"
 )
 
 type Config struct {
@@ -34,7 +34,7 @@ type handlers struct {
 
 func New(cfg Config) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
-		Name:    "secmcp",
+		Name:    "ratchet",
 		Version: cfg.Version,
 	}, &mcp.ServerOptions{
 		Instructions: "Code vulnerability governance: incremental scanning, multi-engine aggregation, and sandboxed fix attempts.",

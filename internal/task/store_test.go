@@ -3,7 +3,7 @@ package task
 import (
 	"testing"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 func newStore(t *testing.T) *FileStore {

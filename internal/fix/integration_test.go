@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/external"
-	"secmcp/internal/fix"
-	"secmcp/internal/rescan"
-	"secmcp/internal/sandbox"
-	"secmcp/internal/task"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/external"
+	"ratchet/internal/fix"
+	"ratchet/internal/rescan"
+	"ratchet/internal/sandbox"
+	"ratchet/internal/task"
 )
 
 const vulnerableFile = `class A {

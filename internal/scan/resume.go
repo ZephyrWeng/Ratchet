@@ -3,8 +3,8 @@ package scan
 import (
 	"context"
 
-	"secmcp/internal/core/scope"
-	"secmcp/internal/task"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/task"
 )
 
 // CurrentIdentity re-resolves the task's refs against the repository as it is

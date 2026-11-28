@@ -9,10 +9,10 @@ import (
 	"os"
 	"time"
 
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/external"
-	"secmcp/internal/engine/mock"
-	"secmcp/internal/engine/sarifdir"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/external"
+	"ratchet/internal/engine/mock"
+	"ratchet/internal/engine/sarifdir"
 )
 
 type Engine struct {

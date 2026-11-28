@@ -204,7 +204,7 @@
               <b>不含 message、行号只做兜底</b>，重复项追加 <code>#n</code> 后缀，键名带版本命名空间。
               <span class="src">cmd/opencodereview/sarif.go:288、:31</span></td>
             <td>指纹规则直接平移（把 Category 换成 CWE/rule family，ExistingCode 换成归一化 sink 片段）；
-              命名空间设 <code>secmcp/v1</code>，规则升级时可平滑迁移而不误判为"全新漏洞"。</td>
+              命名空间设 <code>ratchet/v1</code>，规则升级时可平滑迁移而不误判为"全新漏洞"。</td>
           </tr>
           <tr>
             <td><b>基线可比性</b><br>"区分新引入 vs 历史遗留"</td>

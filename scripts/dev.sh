@@ -6,11 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PG_PORT="${PG_PORT:-5433}"
-PG_DSN="${PG_DSN:-postgres://secmcp:secmcp@localhost:${PG_PORT}/secmcp?sslmode=disable}"
+PG_DSN="${PG_DSN:-postgres://ratchet:ratchet@localhost:${PG_PORT}/ratchet?sslmode=disable}"
 COMPOSE="docker compose -f deploy/docker-compose.yml"
 DEMO="examples/demo-java"
 OSS="examples/oss-java"
-DATA=".secmcp-data"
+DATA=".ratchet-data"
 
 usage() {
 	cat <<'EOF'
@@ -60,19 +60,19 @@ case "$cmd" in
 	ps)        $COMPOSE ps ;;
 	pull)      require_docker; docker pull semgrep/semgrep; docker pull aquasec/trivy ;;
 	dsn)       echo "$PG_DSN" ;;
-	test-pg)   SECMCP_PG_DSN="$PG_DSN" go test ./internal/store/postgres/ -run Integration -v -count=1 ;;
+	test-pg)   RATCHET_PG_DSN="$PG_DSN" go test ./internal/store/postgres/ -run Integration -v -count=1 ;;
 	demo-repo) repo_init "$DEMO" ;;
 	scan-demo) require_docker; repo_init "$DEMO"
-	           go run ./cmd/secmcp scan --repo "$DEMO" --engines semgrep,trivy \
+	           go run ./cmd/ratchet scan --repo "$DEMO" --engines semgrep,trivy \
 	               --config deploy/engines.docker.json --data "$DATA" ;;
 	scan-pg)   require_docker; repo_init "$DEMO"
-	           SECMCP_PG_DSN="$PG_DSN" go run ./cmd/secmcp scan --repo "$DEMO" \
+	           RATCHET_PG_DSN="$PG_DSN" go run ./cmd/ratchet scan --repo "$DEMO" \
 	               --engines semgrep,trivy --config deploy/engines.pg.json --data "$DATA" ;;
 	fetch-oss) bash scripts/fetch-oss-java.sh "$OSS"; repo_init "$OSS" ;;
 	scan-oss)  require_docker; repo_init "$OSS"
-	           go run ./cmd/secmcp scan --repo "$OSS" --engines semgrep \
+	           go run ./cmd/ratchet scan --repo "$OSS" --engines semgrep \
 	               --config deploy/engines.docker.json --data "$DATA" ;;
-	serve-pg)  SECMCP_PG_DSN="$PG_DSN" go run ./cmd/secmcp serve --config deploy/engines.pg.json ;;
+	serve-pg)  RATCHET_PG_DSN="$PG_DSN" go run ./cmd/ratchet serve --config deploy/engines.pg.json ;;
 	check)     go vet ./... && go test ./... ;;
 	*)         usage; exit 2 ;;
 esac

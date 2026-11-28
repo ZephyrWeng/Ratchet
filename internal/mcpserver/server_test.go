@@ -11,13 +11,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"secmcp/internal/api"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/mock"
-	"secmcp/internal/mcpserver"
-	"secmcp/internal/scan"
-	"secmcp/internal/task"
+	"ratchet/internal/api"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/mock"
+	"ratchet/internal/mcpserver"
+	"ratchet/internal/scan"
+	"ratchet/internal/task"
 )
 
 func gitRun(t *testing.T, dir string, args ...string) {

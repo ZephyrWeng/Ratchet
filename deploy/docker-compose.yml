@@ -1,18 +1,18 @@
-name: secmcp
+name: ratchet
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: secmcp-postgres
+    container_name: ratchet-postgres
     environment:
-      POSTGRES_USER: secmcp
-      POSTGRES_PASSWORD: secmcp
-      POSTGRES_DB: secmcp
+      POSTGRES_USER: ratchet
+      POSTGRES_PASSWORD: ratchet
+      POSTGRES_DB: ratchet
     ports:
       # 5433 on the host so a locally installed PostgreSQL keeps 5432.
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U secmcp -d secmcp"]
+      test: ["CMD-SHELL", "pg_isready -U ratchet -d ratchet"]
       interval: 3s
       timeout: 3s
       retries: 20

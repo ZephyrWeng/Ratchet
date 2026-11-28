@@ -5,7 +5,7 @@ package engine
 import (
 	"context"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 // Kind separates the two axes a unified list has to hold at once: code

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"secmcp/internal/core/coverage"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/engine/mock"
-	"secmcp/internal/task"
+	"ratchet/internal/core/coverage"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/engine/mock"
+	"ratchet/internal/task"
 )
 
 type fakeGit struct {

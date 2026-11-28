@@ -1,6 +1,6 @@
 package fix
 
-import "secmcp/internal/task"
+import "ratchet/internal/task"
 
 // CurrentIdentity covers the fix path: the pinned ref and the target
 // vulnerability are the two things that must not have drifted.

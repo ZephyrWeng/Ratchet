@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 var ErrNotFound = errors.New("task not found")

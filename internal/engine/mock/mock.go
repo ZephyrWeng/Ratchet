@@ -7,8 +7,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
 )
 
 type Engine struct {

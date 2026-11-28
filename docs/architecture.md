@@ -6,7 +6,7 @@
 
 ```
         ┌──────────────────────────────────────────┐
-        │ cmd/secmcp          装配 + CLI            │
+        │ cmd/ratchet          装配 + CLI            │
         └───────────────┬──────────────────────────┘
                         ▼
         ┌──────────────────────────────────────────┐
@@ -45,7 +45,7 @@ go list -deps ./internal/core/... | grep -E 'net/http|database/sql' && exit 1
 
 | 包 | 职责 | 关键约束 |
 | --- | --- | --- |
-| `cmd/secmcp` | 装配依赖、CLI（`serve` / `scan` / `tasks` / `resume`） | 不含业务逻辑 |
+| `cmd/ratchet` | 装配依赖、CLI（`serve` / `scan` / `tasks` / `resume`） | 不含业务逻辑 |
 | `internal/mcpserver` | 5 个 Tool 的 schema、参数校验、错误码映射 | 不直接碰引擎与存储 |
 | `internal/api` | 对外响应信封与分页结构 | 只做序列化形状 |
 | `internal/scan` | 扫描全链路：界定 → 引擎 → 归一化 → 去重 → 基线 → 覆盖 | 不实现算法，只编排 |
@@ -223,10 +223,10 @@ fix_vulnerability
 
 ```json
 {
-  "storage": { "type": "postgres", "dsn_env": "SECMCP_PG_DSN" },
+  "storage": { "type": "postgres", "dsn_env": "RATCHET_PG_DSN" },
   "sandbox": { "type": "k8s", "image": "...", "allow_egress": false },
   "rescan_engine": "semgrep",
-  "gitlab": { "enabled": true, "token_env": "SECMCP_GITLAB_TOKEN" },
+  "gitlab": { "enabled": true, "token_env": "RATCHET_GITLAB_TOKEN" },
   "engines": [
     { "name": "semgrep", "kind": "sast",
       "argv": ["docker","run","--rm","-v","{dir}:/src","-w","/src","semgrep/semgrep",

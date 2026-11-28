@@ -7,9 +7,9 @@
 package api
 
 import (
-	"secmcp/internal/core/coverage"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/task"
+	"ratchet/internal/core/coverage"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/task"
 )
 
 type Body struct {

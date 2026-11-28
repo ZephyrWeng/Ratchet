@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine/mock"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine/mock"
 )
 
 func rawOf(engineID, cwe, path, symbol, sink string, sev vuln.Severity) vuln.Raw {

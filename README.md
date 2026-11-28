@@ -1,7 +1,10 @@
-# sec-mcp
+# Ratchet · 代码漏洞治理 MCP
 
 代码漏洞治理 MCP 服务。增量扫描 → 多引擎聚合去重 → 统一漏洞清单 → 沙箱修复闭环，
 以 MCP Tool 形式对外提供，供 AI-SDLC 平台调用。
+
+名字取自棘轮：它只能朝一个方向转。对应到本系统，基线只前进、不回退——修好的漏洞
+不允许以"新增"的名义重新混回来；`reopened` 是唯一允许的回退，且必须显式记账。
 
 设计原则只有一条：**不能出错的步骤交给代码，需要判断的步骤交给模型。**
 文件选择、身份计算、去重、基线比对、覆盖率记账全部是确定性逻辑且有单测；
@@ -24,16 +27,16 @@ go build ./...
 go test ./...
 
 # 在一个 git 仓库里跑一次全量扫描（用内置 mock 引擎，不需要任何外部工具）
-go run ./cmd/secmcp scan --repo /path/to/repo --engines mock
+go run ./cmd/ratchet scan --repo /path/to/repo --engines mock
 
 # 起 MCP 服务（stdio）
-go run ./cmd/secmcp serve
+go run ./cmd/ratchet serve
 
 # 或者 Streamable HTTP
-go run ./cmd/secmcp serve --http 127.0.0.1:8765
+go run ./cmd/ratchet serve --http 127.0.0.1:8765
 
 # 重跑一个任务（代码变了会拒绝）
-go run ./cmd/secmcp resume <task_id>
+go run ./cmd/ratchet resume <task_id>
 ```
 
 ## 本地 Docker 联调
@@ -73,7 +76,7 @@ bash scripts/dev.sh scan-oss    # 用 semgrep 扫真实开源代码
 | 基线 diff | 已实现，new/existing/reopened/fixed/changed 全测 | 跨版本引擎升级场景未实测 |
 | SARIF 解析 | 已实现 | 只覆盖 Semgrep/CodeQL 风格样本；FVDL 未支持 |
 | MCP 5 个 Tool | 已实现，内存传输集成测试 + stdio 冒烟 | **无鉴权、无多租户、无限流** |
-| 异步任务 | 文件或 **PostgreSQL** 存储 + 共享队列（SKIP LOCKED + 租约 + 心跳）+ 续跑身份校验 | PG 路径只有 sqlmock 单测，**真实库集成测试需要 `SECMCP_PG_DSN`** |
+| 异步任务 | 文件或 **PostgreSQL** 存储 + 共享队列（SKIP LOCKED + 租约 + 心跳）+ 续跑身份校验 | PG 路径只有 sqlmock 单测，**真实库集成测试需要 `RATCHET_PG_DSN`** |
 | 修复循环 | 已实现，真实 git 的端到端测试 | **LLM 没接过真 Qwen3**，只用假 planner |
 | 本地沙箱 | 只隔离文件 | **不断网、不限 CPU**，不是安全边界 |
 | K8s 沙箱 | 命令序列、资源限制、网络策略都有测试 | **没在真集群跑过** |
@@ -127,7 +130,7 @@ fix : queued → preparing → editing → verifying → rescanning → committi
 | `postgres` | 库内 `SKIP LOCKED` | 租约到期后**任意副本**可接手 | 多副本、300 仓库 |
 
 ```json
-"storage": { "type": "postgres", "dsn_env": "SECMCP_PG_DSN" }
+"storage": { "type": "postgres", "dsn_env": "RATCHET_PG_DSN" }
 ```
 
 切换后不需要改任何业务代码：`Manager` 只认 `Queue` 接口，两种实现都提供
@@ -188,7 +191,7 @@ identity = hash(repo, base_sha, head_sha, engines, extensions)
 
 ### 路 1：配置文件（推荐）
 
-`secmcp serve --config engines.json` / `secmcp scan --config engines.json`。
+`ratchet serve --config engines.json` / `ratchet scan --config engines.json`。
 `argv` 来自部署配置，**不来自请求**，所以调用方无法决定执行什么。
 只有 `{dir}` 和 `{out}` 两个占位符会被替换。
 
@@ -217,7 +220,7 @@ identity = hash(repo, base_sha, head_sha, engines, extensions)
 ### 路 2：报告目录
 
 ```
-<repo>/.secmcp/reports/*.sarif   →   sarif 引擎自动摄取
+<repo>/.ratchet/reports/*.sarif   →   sarif 引擎自动摄取
 ```
 
 所以先用开源工具把报告跑出来，完全不需要改代码：
@@ -225,13 +228,13 @@ identity = hash(repo, base_sha, head_sha, engines, extensions)
 ```bash
 # SAST
 docker run --rm -v "$PWD:/src" semgrep/semgrep \
-  semgrep --config p/java --sarif -o /src/.secmcp/reports/semgrep.sarif /src
+  semgrep --config p/java --sarif -o /src/.ratchet/reports/semgrep.sarif /src
 
 # SCA
 docker run --rm -v "$PWD:/src" aquasec/trivy fs \
-  --scanners vuln --format sarif -o /src/.secmcp/reports/trivy.sarif /src
+  --scanners vuln --format sarif -o /src/.ratchet/reports/trivy.sarif /src
 
-go run ./cmd/secmcp scan --repo "$PWD" --engines sarif
+go run ./cmd/ratchet scan --repo "$PWD" --engines sarif
 ```
 
 Fortify 也能导出 SARIF；导不出时再写 `engine/fortify` 解析 FVDL，
@@ -261,7 +264,7 @@ Fortify 也能导出 SARIF；导不出时再写 `engine/fortify` 解析 FVDL，
   "project_id": "group/project",
   "remote_url": "https://gitlab.internal/group/project.git",
   "target_branch": "main",
-  "token_env": "SECMCP_GITLAB_TOKEN"
+  "token_env": "RATCHET_GITLAB_TOKEN"
 }
 ```
 
@@ -275,7 +278,7 @@ Fortify 也能导出 SARIF；导不出时再写 `engine/fortify` 解析 FVDL，
 ## 目录
 
 ```
-cmd/secmcp/              CLI：serve / scan / tasks / resume
+cmd/ratchet/              CLI：serve / scan / tasks / resume
 docs/                    需求、架构、验收标准；design/ 为早期设计稿
 deploy/                  docker-compose（PostgreSQL）、Dockerfile、引擎配置示例
 examples/demo-java/      自建漏洞样例（SAST + SCA）
@@ -293,7 +296,7 @@ internal/core/baseline/  new / existing / reopened / fixed
 internal/core/coverage/  覆盖记账（决定 completed / partial）
 internal/engine/         Adapter 契约 + 注册表
 internal/engine/sarif/   SARIF 2.1.0 解析与归一化
-internal/engine/sarifdir/ 摄取 `.secmcp/reports` 下的报告
+internal/engine/sarifdir/ 摄取 `.ratchet/reports` 下的报告
 internal/engine/external/ 跑外部命令并摄取其 SARIF（配置驱动）
 internal/engine/mock/    确定性引擎，用于测试与离线演示
 internal/rescan/         修复后的重扫：目标是否消失、是否引入新问题
@@ -324,7 +327,7 @@ internal/llm/            OpenAI 兼容 planner（内网 Qwen3）
 - **PR 创建**：需要 GitLab token，构建里没配；结果是沙箱内的 commit + 分支名，
   源仓库不会被修改（有测试断言这一点）
 - **存储**：两种实现都只满足 5 个仓储方法；PostgreSQL 的 SQL 由 sqlmock 断言语句形状，
-  真正的语义要靠 `SECMCP_PG_DSN` 下的集成测试验证（默认跳过）
+  真正的语义要靠 `RATCHET_PG_DSN` 下的集成测试验证（默认跳过）
 - **续跑不自动**：`resume` 需要人触发。同一输入失败两次，系统不会自己换策略——那是平台的决策
 - **测试覆盖不均**：`core/*` 高（baseline 100%、vuln 95.8%、dedup 86%、rescan 90.5%），
   `sandbox` 与 `llm` 偏低（16.5% / 23.2%），后者的 HTTP 路径还没测
@@ -332,7 +335,7 @@ internal/llm/            OpenAI 兼容 planner（内网 Qwen3）
 ## 下一步
 
 1. **鉴权与多租户**：MCP 调用方认证（mTLS/token）、仓库级授权、审计日志
-2. **真实 PG 联调**：跑一次 `SECMCP_PG_DSN=... go test ./internal/store/postgres/ -run Integration`
+2. **真实 PG 联调**：跑一次 `RATCHET_PG_DSN=... go test ./internal/store/postgres/ -run Integration`
 3. **真实联调**：K8s 集群、GitLab、Qwen3、Semgrep/Trivy 各跑一次，把"没验证过"消掉
 4. 按包设覆盖率门槛（`core/*` ≥ 90%，适配层 ≥ 70%），而不是只看聚合值
-5. `cmd/secmcp` 的启动路径测试（现在 0%）
+5. `cmd/ratchet` 的启动路径测试（现在 0%）

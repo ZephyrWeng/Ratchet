@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"secmcp/internal/sandbox"
+	"ratchet/internal/sandbox"
 )
 
 type call struct {
@@ -139,7 +139,7 @@ func TestEgressPolicyDeniesEverything(t *testing.T) {
 	if !strings.Contains(apply.stdin, "policyTypes:") || !strings.Contains(apply.stdin, "egress: []") {
 		t.Errorf("policy does not deny egress:\n%s", apply.stdin)
 	}
-	if !strings.Contains(apply.stdin, "secmcp/session:") {
+	if !strings.Contains(apply.stdin, "ratchet/session:") {
 		t.Errorf("policy is not scoped to this session:\n%s", apply.stdin)
 	}
 }

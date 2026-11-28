@@ -4,8 +4,8 @@ out/
 target/
 
 # local run data
-.secmcp-data/
-.secmcp/
+.ratchet-data/
+.ratchet/
 *.sarif
 
 # generated fixtures: fetch-oss downloads log4j sources on demand

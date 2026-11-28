@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"secmcp/internal/sandbox"
+	"ratchet/internal/sandbox"
 )
 
 const (
@@ -105,7 +105,7 @@ func (s *Sandbox) Prepare(ctx context.Context, spec sandbox.Spec) (sandbox.Sessi
 	}
 	k := s.kubectl()
 	ns := s.namespace()
-	name := "secmcp-" + strings.ToLower(spec.SHA[:min(8, len(spec.SHA))]) + "-" + randomSuffix()
+	name := "ratchet-" + strings.ToLower(spec.SHA[:min(8, len(spec.SHA))]) + "-" + randomSuffix()
 
 	runCtx, cancel := context.WithTimeout(ctx, s.timeout())
 	defer cancel()
@@ -116,7 +116,7 @@ func (s *Sandbox) Prepare(ctx context.Context, spec sandbox.Spec) (sandbox.Sessi
 		"--image="+s.image(),
 		"--restart=Never",
 		"--namespace="+ns,
-		"--labels=app=secmcp,secmcp/session="+name,
+		"--labels=app=ratchet,ratchet/session="+name,
 		"--overrides="+s.overrides(name),
 		"--command", "--", "sleep", "7200",
 	); err != nil {
@@ -267,7 +267,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      secmcp/session: %s
+      ratchet/session: %s
   policyTypes:
     - Egress
   egress: []

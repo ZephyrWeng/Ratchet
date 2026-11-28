@@ -1,4 +1,4 @@
-// Command secmcp runs the code-vulnerability governance service.
+// Command ratchet runs the code-vulnerability governance service.
 //
 // Two entry points share one wiring: `serve` speaks MCP over stdio or Streamable
 // HTTP, and `scan` runs a single scan synchronously for smoke tests and CI.
@@ -21,20 +21,20 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"secmcp/internal/config"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/fix"
-	"secmcp/internal/llm"
-	"secmcp/internal/mcpserver"
-	"secmcp/internal/rescan"
-	"secmcp/internal/sandbox"
-	"secmcp/internal/sandbox/k8s"
-	"secmcp/internal/scan"
-	"secmcp/internal/store/postgres"
-	"secmcp/internal/task"
-	"secmcp/internal/vcs/gitlab"
+	"ratchet/internal/config"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/fix"
+	"ratchet/internal/llm"
+	"ratchet/internal/mcpserver"
+	"ratchet/internal/rescan"
+	"ratchet/internal/sandbox"
+	"ratchet/internal/sandbox/k8s"
+	"ratchet/internal/scan"
+	"ratchet/internal/store/postgres"
+	"ratchet/internal/task"
+	"ratchet/internal/vcs/gitlab"
 )
 
 var version = "0.2.0"
@@ -56,7 +56,7 @@ func run(args []string) int {
 	case "resume":
 		return cmdResume(args[1:])
 	case "version", "-v", "--version":
-		fmt.Println("secmcp", version)
+		fmt.Println("ratchet", version)
 		return 0
 	case "help", "-h", "--help":
 		usage()
@@ -69,21 +69,21 @@ func run(args []string) int {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `secmcp - code vulnerability governance MCP
+	fmt.Fprint(os.Stderr, `ratchet - code vulnerability governance MCP
 
-  secmcp serve [--data DIR] [--repo-root DIR] [--http ADDR]
+  ratchet serve [--data DIR] [--repo-root DIR] [--http ADDR]
       Run the MCP server. Defaults to stdio; --http switches to Streamable HTTP.
 
-  secmcp scan --repo DIR [--base REF] [--head REF] [--engines a,b] [--json]
+  ratchet scan --repo DIR [--base REF] [--head REF] [--engines a,b] [--json]
       Run one scan synchronously and print the report.
 
-  secmcp tasks [--data DIR]
+  ratchet tasks [--data DIR]
       List persisted tasks, newest first.
 
-  secmcp resume <task_id> [--data DIR] [--config FILE]
+  ratchet resume <task_id> [--data DIR] [--config FILE]
       Re-run a task, refusing when the repository or scope changed since it ran.
 
-  secmcp version
+  ratchet version
 `)
 }
 
@@ -241,7 +241,7 @@ func buildStorage(cfg *config.Config, dataDir string) (task.Store, task.Queue, f
 
 	env := cfg.Storage.DSNEnv
 	if env == "" {
-		env = "SECMCP_PG_DSN"
+		env = "RATCHET_PG_DSN"
 	}
 	dsn := os.Getenv(env)
 	if dsn == "" {
@@ -286,30 +286,30 @@ func (g gitlabPublisher) Publish(ctx context.Context, req fix.PublishRequest) (f
 }
 
 func defaultDataDir() string {
-	if d := os.Getenv("SECMCP_DATA"); d != "" {
+	if d := os.Getenv("RATCHET_DATA"); d != "" {
 		return d
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".secmcp-data"
+		return ".ratchet-data"
 	}
-	return filepath.Join(home, ".secmcp")
+	return filepath.Join(home, ".ratchet")
 }
 
 // plannerFromEnv keeps credentials and endpoints in deployment config. The
 // service must never hardcode an internal model endpoint.
 func plannerFromEnv() fix.Planner {
-	base := os.Getenv("SECMCP_LLM_BASE_URL")
-	model := os.Getenv("SECMCP_LLM_MODEL")
+	base := os.Getenv("RATCHET_LLM_BASE_URL")
+	model := os.Getenv("RATCHET_LLM_MODEL")
 	if base == "" || model == "" {
 		return nil
 	}
-	return llm.NewPlanner(base, os.Getenv("SECMCP_LLM_API_KEY"), model)
+	return llm.NewPlanner(base, os.Getenv("RATCHET_LLM_API_KEY"), model)
 }
 
 func cmdServe(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	dataDir := fs.String("data", "", "data directory (default ~/.secmcp)")
+	dataDir := fs.String("data", "", "data directory (default ~/.ratchet)")
 	repoRoot := fs.String("repo-root", "", "directory that relative repo_url values resolve against")
 	httpAddr := fs.String("http", "", "listen address for Streamable HTTP, e.g. 127.0.0.1:8765")
 	configPath := fs.String("config", "", "engines/config file (JSON); empty uses built-in defaults")
@@ -362,7 +362,7 @@ func cmdServe(args []string) int {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	fmt.Fprintf(os.Stderr, "secmcp listening on %s\n", *httpAddr)
+	fmt.Fprintf(os.Stderr, "ratchet listening on %s\n", *httpAddr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
@@ -438,7 +438,7 @@ func cmdResume(args []string) int {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: secmcp resume <task_id>")
+		fmt.Fprintln(os.Stderr, "usage: ratchet resume <task_id>")
 		return 2
 	}
 

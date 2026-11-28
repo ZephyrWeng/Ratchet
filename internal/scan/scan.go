@@ -8,13 +8,13 @@ import (
 	"context"
 	"fmt"
 
-	"secmcp/internal/core/baseline"
-	"secmcp/internal/core/coverage"
-	"secmcp/internal/core/dedup"
-	"secmcp/internal/core/scope"
-	"secmcp/internal/core/vuln"
-	"secmcp/internal/engine"
-	"secmcp/internal/task"
+	"ratchet/internal/core/baseline"
+	"ratchet/internal/core/coverage"
+	"ratchet/internal/core/dedup"
+	"ratchet/internal/core/scope"
+	"ratchet/internal/core/vuln"
+	"ratchet/internal/engine"
+	"ratchet/internal/task"
 )
 
 type Deps struct {

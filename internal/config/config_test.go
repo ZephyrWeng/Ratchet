@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"secmcp/internal/engine/external"
+	"ratchet/internal/engine/external"
 )
 
 func writeConfig(t *testing.T, body string) string {

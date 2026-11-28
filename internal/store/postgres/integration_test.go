@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"secmcp/internal/task"
+	"ratchet/internal/task"
 )
 
 // TestIntegrationAgainstRealPostgres is the only test that proves the SQL is
@@ -14,11 +14,11 @@ import (
 // above can only verify the statements we wrote, not whether PostgreSQL accepts
 // them.
 //
-//	SECMCP_PG_DSN='postgres://user:pass@localhost:5432/secmcp?sslmode=disable' go test ./internal/store/postgres/ -run Integration
+//	RATCHET_PG_DSN='postgres://user:pass@localhost:5432/ratchet?sslmode=disable' go test ./internal/store/postgres/ -run Integration
 func TestIntegrationAgainstRealPostgres(t *testing.T) {
-	dsn := os.Getenv("SECMCP_PG_DSN")
+	dsn := os.Getenv("RATCHET_PG_DSN")
 	if dsn == "" {
-		t.Skip("set SECMCP_PG_DSN to run the PostgreSQL integration test")
+		t.Skip("set RATCHET_PG_DSN to run the PostgreSQL integration test")
 	}
 
 	ctx := context.Background()

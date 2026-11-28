@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"secmcp/internal/engine"
+	"ratchet/internal/engine"
 )
 
 const sarifFixture = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep","rules":[

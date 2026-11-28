@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"secmcp/internal/engine"
+	"ratchet/internal/engine"
 )
 
 const sample = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep","rules":[
@@ -18,7 +18,7 @@ const sample = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep","
 
 func TestScanAndNormalizeDirectory(t *testing.T) {
 	dir := t.TempDir()
-	reports := filepath.Join(dir, ".secmcp", "reports")
+	reports := filepath.Join(dir, ".ratchet", "reports")
 	if err := os.MkdirAll(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestMissingReportDirectoryIsALoudFailure(t *testing.T) {
 
 func TestEmptyDirectoryIsALoudFailure(t *testing.T) {
 	dir := t.TempDir()
-	reports := filepath.Join(dir, ".secmcp", "reports")
+	reports := filepath.Join(dir, ".ratchet", "reports")
 	if err := os.MkdirAll(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}

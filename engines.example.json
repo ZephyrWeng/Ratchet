@@ -2,7 +2,7 @@
   "workers": 4,
   "storage": {
     "type": "postgres",
-    "dsn_env": "SECMCP_PG_DSN"
+    "dsn_env": "RATCHET_PG_DSN"
   },
   "rescan_engine": "semgrep",
   "extensions": [
@@ -11,8 +11,8 @@
   ],
   "sandbox": {
     "type": "k8s",
-    "namespace": "secmcp",
-    "image": "registry.internal/secmcp/maven-jdk17:1",
+    "namespace": "ratchet",
+    "image": "registry.internal/ratchet/maven-jdk17:1",
     "cpu_limit": "2",
     "mem_limit": "2Gi",
     "allow_egress": false
@@ -74,6 +74,6 @@
     "project_id": "group/project",
     "remote_url": "https://gitlab.internal/group/project.git",
     "target_branch": "main",
-    "token_env": "SECMCP_GITLAB_TOKEN"
+    "token_env": "RATCHET_GITLAB_TOKEN"
   }
 }

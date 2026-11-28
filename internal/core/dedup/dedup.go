@@ -9,7 +9,7 @@ package dedup
 import (
 	"sort"
 
-	"secmcp/internal/core/vuln"
+	"ratchet/internal/core/vuln"
 )
 
 // Build turns raw assertions into findings. It is pure and order-stable.
