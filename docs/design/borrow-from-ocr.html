@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代码漏洞治理 MCP · 从 OpenCodeReview 可借鉴的经验</title>
+<style>
+  :root{
+    --bg:#f5f6f8;--card:#fff;--ink:#12141a;--ink-2:#3d4350;--ink-3:#6b7280;
+    --line:#e5e7eb;--line-2:#eef0f3;--brand:#2f5cff;--brand-soft:#eef2ff;
+    --ok:#0f9d58;--ok-soft:#e9f7ef;--warn:#c47f00;--warn-soft:#fdf4e3;
+    --risk:#d0453a;--risk-soft:#fdeeec;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:15px;line-height:1.72;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1140px;margin:0 auto;padding:0 28px 92px}
+  a{color:var(--brand);text-decoration:none}
+  code{font-family:var(--mono);font-size:.87em;background:#f3f4f6;border:1px solid var(--line-2);
+    padding:1px 5px;border-radius:4px;color:#2b2f38;white-space:nowrap}
+  .hero{padding:60px 0 6px}
+  .eyebrow{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--brand)}
+  h1{font-size:38px;line-height:1.2;margin:16px 0 0;letter-spacing:-.02em;font-weight:700}
+  h1 .sub{display:block;font-size:18px;font-weight:500;color:var(--ink-3);margin-top:12px;letter-spacing:0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .pill{font-size:12.5px;padding:5px 11px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+
+  /* verdict */
+  .verdict{background:#0f172a;color:#e6eaf2;border-radius:14px;padding:26px 30px;margin-top:28px}
+  .verdict h3{margin:0 0 10px;font-size:15px;color:#fff;font-weight:650;letter-spacing:.02em}
+  .verdict p{margin:0 0 8px;font-size:14.2px;color:#c2cad8;line-height:1.78}
+  .verdict p:last-child{margin-bottom:0}
+  .verdict b{color:#fff}
+  .verdict .hl{color:#8fb0ff;font-weight:600}
+
+  section{margin-top:56px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+  .sec-no{font-family:var(--mono);font-size:12.5px;color:var(--brand);font-weight:600;
+    background:var(--brand-soft);border-radius:6px;padding:2px 8px}
+  h2{font-size:23px;margin:0;letter-spacing:-.01em;font-weight:650}
+  .sec-desc{color:var(--ink-3);margin:6px 0 24px;font-size:14.2px;max-width:840px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 26px}
+
+  /* table */
+  table{width:100%;border-collapse:collapse;font-size:13.2px}
+  th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);
+    font-weight:650;padding:0 10px 10px;border-bottom:1px solid var(--line)}
+  td{padding:11px 10px;border-bottom:1px solid var(--line-2);vertical-align:top;color:var(--ink-2);line-height:1.68}
+  tr:last-child td{border-bottom:none}
+  td b{color:var(--ink);font-weight:600}
+  td .src{font-family:var(--mono);font-size:11.3px;color:#5b6472;display:block;margin-top:3px}
+  .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;
+    letter-spacing:.04em;margin-right:4px;vertical-align:1px}
+  .tag.d{background:var(--ok-soft);color:#0a7b45}
+  .tag.r{background:var(--warn-soft);color:var(--warn)}
+
+  /* layers */
+  .layer{display:grid;grid-template-columns:170px 1fr 268px;gap:16px;align-items:center;
+    background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+  .layer .rail{font-size:12.5px;font-weight:700;color:var(--ink);line-height:1.4}
+  .layer .rail span{display:block;font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--ink-3);margin-top:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11.8px;padding:3px 9px;border-radius:5px;background:#f6f7f9;
+    border:1px solid #e6e9ee;font-family:var(--mono);color:#3f4753}
+  .chip.b{background:var(--brand-soft);border-color:#d6e0ff;color:#2447c9}
+  .layer .ref{font-size:11.4px;color:#6b7280;border-left:2px dashed #d7dce5;padding-left:12px;line-height:1.6}
+  .layer .ref b{display:block;font-size:10px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--brand);margin-bottom:2px;font-weight:700}
+  .layer .ref.none b{color:#b45309}
+  .arrow{text-align:center;color:#c3cbd8;font-size:13px;line-height:1;margin:5px 0}
+  .lane-note{font-size:12.5px;color:var(--ink-3);margin-top:16px;padding-left:2px}
+  .lane-note b{color:var(--ink-2)}
+
+  /* findings */
+  .finding{background:#fff;border:1px solid var(--line);border-left:3px solid var(--line);
+    border-radius:10px;padding:18px 22px;margin-bottom:10px}
+  .finding.p0{border-left-color:var(--risk)}
+  .finding.p1{border-left-color:var(--warn)}
+  .f-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sev{font-size:10.5px;font-weight:700;letter-spacing:.08em;padding:2px 7px;border-radius:4px}
+  .sev.a{background:var(--risk-soft);color:var(--risk)}
+  .sev.b{background:var(--warn-soft);color:var(--warn)}
+  .f-title{font-size:14.8px;font-weight:650;margin:0}
+  .f-body{font-size:13.4px;color:var(--ink-2);margin-top:8px}
+  .f-body p{margin:0 0 6px}
+  .f-fix{font-size:12.9px;color:#0a6b3f;background:var(--ok-soft);border-radius:7px;padding:8px 12px;margin-top:10px}
+  .f-fix b{font-weight:650}
+
+  .nogo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ng{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .ng .t{font-size:13.5px;font-weight:650;display:flex;align-items:center;gap:7px}
+  .ng .t i{font-style:normal;width:16px;height:16px;border-radius:50%;background:var(--risk-soft);
+    color:var(--risk);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  .ng .s{font-size:12.6px;color:var(--ink-3);margin-top:5px;line-height:1.65}
+
+  .steps{counter-reset:s}
+  .step{display:grid;grid-template-columns:34px 1fr;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line-2)}
+  .step:last-child{border-bottom:none}
+  .step .n{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--brand);
+    background:var(--brand-soft);border-radius:6px;height:24px;display:flex;align-items:center;justify-content:center}
+  .step .t{font-size:13.6px;font-weight:600;color:var(--ink)}
+  .step .s{font-size:12.7px;color:var(--ink-3);line-height:1.65;margin-top:2px}
+
+  footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);font-size:12.4px;color:var(--ink-3);line-height:1.75}
+
+  @media (max-width:940px){
+    .layer{grid-template-columns:1fr;gap:8px}
+    .layer .ref{border-left:none;padding-left:0;border-top:1px dashed #e0e4ea;padding-top:6px}
+    .nogo{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .wrap{padding:0 18px 60px}
+    h1{font-size:29px}
+    table{font-size:12.4px}
+  }
+  @media print{
+    body{background:#fff}
+    .card,.layer,.finding,.ng,.verdict{break-inside:avoid}
+    section{margin-top:32px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow"><span class="dot"></span>方案评审 · 经验迁移</div>
+    <h1>代码漏洞治理 MCP
+      <span class="sub">从 OpenCodeReview（OCR）能借鉴什么、不能借鉴什么、以及现在就该改的三处设计</span>
+    </h1>
+    <div class="meta">
+      <span class="pill">对照对象：<b>alibaba/open-code-review</b> v1.14.3</span>
+      <span class="pill">审查方式：源码逐项核对</span>
+      <span class="pill">2026-11-25</span>
+    </div>
+
+    <div class="verdict">
+      <h3>三句话结论</h3>
+      <p><b>能借鉴，而且不是"理念层面"的借鉴，是能直接抄代码结构的借鉴。</b>OCR 解决的三个问题——
+        「怎么界定一次增量」「怎么让同一实体跨运行保持身份」「怎么表达部分成功」——
+        与你的 MCP 需求几乎逐条对应，且它已经把这些做成了可测试的模块。</p>
+      <p><b>最值钱的一条不是 AI，而是"确定性记账"。</b>OCR 把"审了哪些文件、哪些失败、为什么失败"做成不可变的
+        <span class="hl">manifest</span>，AI 只负责产生评论。你的漏洞清单同理：<b>去重、指纹、基线 diff、可达性证据必须由代码决定，Qwen3 只能标注、不能删除或合并漏洞</b>，
+        否则一份"看起来干净"的清单将无法审计。</p>
+      <p><b>但它有三处不能照搬：进程模型、多租户鉴权、沙箱。</b>OCR 是一次性 CLI + 本地文件，
+        你是 300 仓库、常驻、异步、要执行代码——这三块得自己设计，OCR 帮不上忙，别被它的简洁误导。</p>
+    </div>
+  </header>
+
+  <!-- 01 映射表 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">01</span><h2>十二条可直接迁移的机制</h2></div>
+    <p class="sec-desc">
+      左列对应你需求文档里的条目，中列是 OCR 里已经跑在生产上的实现（给出文件与行号，可直接去读），
+      右列是建议你怎么改。<span class="tag d">直接可用</span> 表示结构可平移，
+      <span class="tag r">需改造</span> 表示思路对但载体要换。
+    </p>
+
+    <div class="card" style="padding:20px 22px">
+      <table>
+        <thead>
+          <tr><th style="width:21%">你的需求条目</th><th style="width:39%">OCR 的现成机制</th><th>落地建议</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>二 · 增量范围</b><br>merge-base / before SHA
+              <span class="src">scan_incremental</span></td>
+            <td><span class="tag d">直接可用</span><b>InputResolution</b>：一次解析就把端点冻结成
+              <code>ResolvedBase / ResolvedHead / ExactRange</code>，range 走 <code>merge-base(from,to)</code>，commit 走 first-parent。
+              <span class="src">internal/diff/git.go:135、:142 ResolveInput</span></td>
+            <td>你的"base 取法"三种模式（MR / push / 手动）就是这张矩阵，直接照抄四个字段。差别只在于你还要接 <code>before</code> SHA 这一路。</td>
+          </tr>
+          <tr>
+            <td><b>锁定 SHA</b><br>你已识别为要点</td>
+            <td><span class="tag d">直接可用</span>锁的不只是 diff：读文件也用 <code>fileReadRef()</code> 锚到
+              <code>ResolvedHead</code>，避免"审的是 A、读的是 B"。
+              <span class="src">cmd/opencodereview/review_cmd.go:517</span></td>
+            <td><b>再深一层</b>：修复期 AI 读到的每个文件、<code>verify</code> 跑的每次编译，都必须锚定同一个 resolved commit。
+              只锁 <code>ref</code> 参数不够——分支名会动，resolved SHA 不会。</td>
+          </tr>
+          <tr>
+            <td><b>外部输入安全</b><br>repo_url / base_ref 来自平台</td>
+            <td><span class="tag d">直接可用</span><b>ref 注入防护</b>：以 <code>-</code> 开头直接拒，
+              再 <code>rev-parse --verify --end-of-options</code> 双保险。
+              <span class="src">review_cmd.go:560 validateReviewRefs</span></td>
+            <td>你是 MCP server，<code>repo_url</code>/<code>base_ref</code> 是外部字符串，直接拼进 git 命令就是命令注入面。
+              这条几乎是白捡的安全收益。</td>
+          </tr>
+          <tr>
+            <td><b>漏洞指纹</b><br>"跨扫描/跨仓库/跨引擎比对"</td>
+            <td><span class="tag d">直接可用</span><b>双重身份</b>：<code>ItemID</code> 内容无关（operation + mode + 归一化路径），跨链稳定；
+              <code>Fingerprint</code> 含内容，只用于检查点匹配。
+              <span class="src">internal/session/manifest.go:183 CoverageItem</span></td>
+            <td>这是你需求里最容易做错的一处，见 <b>§03-A</b>。<code>vuln_id</code> 用稳定身份，status 迁移用内容指纹，两者不要合并成一个。</td>
+          </tr>
+          <tr>
+            <td><b>去重与关联</b><br>跨引擎合并同一漏洞</td>
+            <td><span class="tag d">直接可用</span><b>SARIF partialFingerprints</b>：<code>Path|Category|ExistingCode</code> 求 sha256，
+              <b>不含 message、行号只做兜底</b>，重复项追加 <code>#n</code> 后缀，键名带版本命名空间。
+              <span class="src">cmd/opencodereview/sarif.go:288、:31</span></td>
+            <td>指纹规则直接平移（把 Category 换成 CWE/rule family，ExistingCode 换成归一化 sink 片段）；
+              命名空间设 <code>secmcp/v1</code>，规则升级时可平滑迁移而不误判为"全新漏洞"。</td>
+          </tr>
+          <tr>
+            <td><b>基线可比性</b><br>"区分新引入 vs 历史遗留"</td>
+            <td><span class="tag r">需改造</span><b>续跑身份校验</b>：resume 前比对输入身份、规则、provider、model，
+              任一变了就拒绝续跑而不是给出错误结论。
+              <span class="src">review_cmd.go:480 validateResumeIdentity</span></td>
+            <td>移植成：<b>引擎集合或规则包版本变了，基线即失效</b>，必须全量重扫或标记 <code>baseline_stale</code>。
+              否则 Fortify 规则升级后，整库都会变成"新增漏洞"。</td>
+          </tr>
+          <tr>
+            <td><b>异步任务状态</b><br>state / iteration / progress</td>
+            <td><span class="tag d">直接可用</span><b>TerminalState</b> 只有 complete / partial / failed / skipped，
+              且<b>只由覆盖集合推导</b>，不看 warning 数、不看结果条数。
+              <span class="src">manifest.go:165</span></td>
+            <td>你的 <code>state</code> 直接采用这四态。"有几条漏洞"不能反过来影响"任务是否成功"——两个维度必须分开。</td>
+          </tr>
+          <tr>
+            <td><b>错误码</b><br>9 个 code</td>
+            <td><span class="tag d">直接可用</span><b>FailureClass</b> 固定枚举：provider / timeout / cancelled /
+              configuration / input / budget / panic / unknown，与 run 级失败分开。
+              <span class="src">manifest.go:55、:91</span></td>
+            <td>你的 <code>ENGINE_UNAVAILABLE</code> 对应 provider，<code>ITERATION_EXCEEDED</code> 对应 budget（受控停止）。
+              建议补两个：<code>SANDBOX_TIMEOUT</code>（区别于 SANDBOX_FAILED）与 <code>BASELINE_STALE</code>。</td>
+          </tr>
+          <tr>
+            <td><b>失败也要给结果</b><br>get_scan_report 分页</td>
+            <td><span class="tag d">直接可用</span><b>先发布、再返回错误码</b>：完整的 coverage 诊断在进程非零退出前就已落盘/输出，
+              失败不会吞掉已有结果。<span class="src">review_cmd.go:347-358</span></td>
+            <td><code>get_task_status</code> 在 <code>state=failed</code> 时也要带 <code>partial_report</code> 与
+              <code>engines_failed[]</code>；否则平台只知道"失败"，丢掉已扫出的真漏洞。</td>
+          </tr>
+          <tr>
+            <td><b>迭代修复</b><br>max_iterations=3、每次留痕</td>
+            <td><span class="tag r">需改造</span><b>检查点与复用</b>：已完成 item 标记 <code>reused</code> 不重算，
+              状态迁移必须先落盘；崩溃后仍能看到半成品会话。
+              <span class="src">agent.go:1195 markReused、session 包</span></td>
+            <td>每轮 iteration 落一条 checkpoint（diff / 编译输出 / 重扫结果 / 耗时）；
+              轮次开始时校验 repo HEAD 是否漂移，漂移即中止并报 <code>REF_DRIFT</code>。</td>
+          </tr>
+          <tr>
+            <td><b>引擎适配</b><br>Fortify / Mend / 国产预留</td>
+            <td><span class="tag d">直接可用</span><b>声明式注册表 + 协议归一化 + 生成物校验</b>：29 家 provider 用元数据表描述，
+              Anthropic/OpenAI 两套协议在 client 层归一，清单由 <code>go generate</code> 同步到 TS/Kotlin 并由 CI 校验未漂移。
+              <span class="src">internal/llm/providers.go、protocol.go、internal/llm/gen</span></td>
+            <td>等价物是 <code>engine registry</code>：name / type(SAST|SCA) / 版本 / <b>severity 映射表</b> / rule-id 命名空间。
+              severity 映射必须数据化——Fortify 的档位和 Mend 的 CVSS 不是一套语言。</td>
+          </tr>
+          <tr>
+            <td><b>MCP 协议面</b><br>5 个 Tool</td>
+            <td><span class="tag d">直接可用</span><b>协议层独立成模块</b>：<code>acp/</code> 有自己的 go.mod、独立 CI 与 README，
+              协议处理绝不渗进核心引擎；MCP client 侧还有按工具白名单注册。
+              <span class="src">acp/、internal/mcp/provider.go:34</span></td>
+            <td><code>mcp/</code> 只做 schema 校验、参数修复、错误码映射，业务全部下沉到 <code>core/</code>。
+              平台是按 schema 调用的，<code>fix_vulnerability</code> 那 8 个参数尤其需要严格 schema + 可读的报错。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 02 分层 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">02</span><h2>建议的模块切分，以及每层借自 OCR 的哪一块</h2></div>
+    <p class="sec-desc">
+      你现在的架构图是"扫描链路 + 修复闭环"两条泳道，这对讲业务流程是对的，但对分工不够——
+      协议、编排、确定性核心、引擎适配、沙箱的执行环境完全不同，混在一条泳道里会互相拖累。
+      下面是按"变更频率 + 失败影响面"切的分层。
+    </p>
+
+    <div class="layer">
+      <div class="rail">调用方<span>AI-SDLC 平台</span></div>
+      <div class="chips"><span class="chip">MCP Client</span><span class="chip">webhook 触发</span><span class="chip">轮询 / 回调</span></div>
+      <div class="ref"><b>借鉴</b>无（OCR 是自调用 CLI）</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">协议层<span>mcp/</span></div>
+      <div class="chips">
+        <span class="chip b">scan_incremental</span><span class="chip b">get_scan_report</span>
+        <span class="chip b">get_vulnerability_detail</span><span class="chip b">fix_vulnerability</span>
+        <span class="chip b">get_task_status</span>
+      </div>
+      <div class="ref"><b>借鉴 acp/ + internal/mcp</b>独立模块、独立 CI；严格 schema、统一错误码、超时与优雅关闭</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">编排层<span>task/</span></div>
+      <div class="chips">
+        <span class="chip">sealed input</span><span class="chip">状态机</span>
+        <span class="chip">iteration checkpoint</span><span class="chip">配额 / 限流</span><span class="chip">留痕</span>
+      </div>
+      <div class="ref"><b>借鉴 manifest</b>TerminalState 四态、FailureClass 枚举、先落盘再返回、失败也发布诊断</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">核心层<span>core/ · 确定性</span></div>
+      <div class="chips">
+        <span class="chip">增量界定</span><span class="chip">漏洞身份 + 指纹</span>
+        <span class="chip">去重 / 关联</span><span class="chip">基线 diff</span><span class="chip">统一漏洞模型</span>
+      </div>
+      <div class="ref"><b>借鉴 diff + session</b>InputResolution 冻结端点、ItemID/Fingerprint 双身份、SARIF 指纹规则</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">适配层<span>engine/</span></div>
+      <div class="chips"><span class="chip">Fortify</span><span class="chip">Mend</span><span class="chip">国产（预留）</span><span class="chip">severity 映射表</span></div>
+      <div class="ref"><b>借鉴 llm 注册表</b>声明式元数据、协议归一化、原始报告归档、生成物一致性校验</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">执行层<span>sandbox/</span></div>
+      <div class="chips">
+        <span class="chip">拉码切 SHA</span><span class="chip">Maven 离线</span>
+        <span class="chip">Qwen3 改码</span><span class="chip">编译 + 单测</span><span class="chip">重扫</span>
+      </div>
+      <div class="ref none"><b>无对应 · 全新设计</b>OCR 只读代码、从不执行；资源隔离与配额要自己建</div>
+    </div>
+
+    <p class="lane-note">
+      <b>划分原则</b>：往上三层（协议 / 编排 / 核心）是不确定性的分界线——越往上越薄、越往下越纯。
+      <b>核心层必须无 I/O、无 Qwen3、可纯单测</b>，这样"去重错了""指纹错了"这类最致命的 bug 才能在毫秒级被发现，
+      而不是等 300 个仓库跑完才发现清单对不上。
+    </p>
+  </section>
+
+  <!-- 03 三个必改点 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">03</span><h2>现在就该改的三处设计</h2></div>
+    <p class="sec-desc">
+      这三处不是"可以更好"，而是按当前文档字面实现会在几周后变成返工。
+    </p>
+
+    <div class="finding p0">
+      <div class="f-top"><span class="sev a">A · 必改</span><h4 class="f-title">指纹不能含行号，也不能是一个字段</h4></div>
+      <div class="f-body">
+        <p>你的统一清单里 <code>sources[]</code> 带「引擎/文件/行」，基线 diff 要"只输出新增/新变化"。
+          如果指纹顺手把行号算进去：一次 <code>import</code> 增加十行，全库漏洞都变成"新增"，
+          平台每天收到几百条假新增，工具就废了。</p>
+        <p>OCR 的做法值得整段照搬：<b>身份与内容分离</b>。<code>ItemID</code> 内容无关、跨运行稳定；
+          <code>Fingerprint</code> 含内容、只用于判定"还是不是同一个东西"。
+          SARIF 那条规则更直白——<code>Path|Category|代码片段</code>，<b>代码片段取不到才退化为行号</b>。</p>
+      </div>
+      <div class="f-fix"><b>建议</b>：
+        <code>vuln_id = hash(engine_family, rule_family/cwe, normalized_path, enclosing_method_sig)</code>（稳定，做表主键与跨仓库关联）；
+        <code>content_fp = hash(normalize(sink_snippet))</code>（判断同一漏洞是否仍在）。
+        行号、原始 message 一律不进指纹。<b>移动代码不变 id，改写代码才变 fp。</b></div>
+    </div>
+
+    <div class="finding p0">
+      <div class="f-top"><span class="sev a">B · 必改</span><h4 class="f-title"><code>verify_commands</code> 是写在接口里的 RCE</h4></div>
+      <div class="f-body">
+        <p>需求里 <code>fix_vulnerability</code> 接受平台传入的 <code>verify_commands</code>，在沙箱里执行。
+          沙箱不等于安全：命令是外部可控的，一旦沙箱逃逸、或配置写错把宿主机当沙箱，就是任意命令执行。</p>
+        <p>OCR 的对照做法很朴素但有效：<b>只调 <code>git</code> 且子命令写死、不经过 shell、参数用 <code>--end-of-options</code> 阻断注入</b>，
+          外部字符串永远进不了命令解释器。</p>
+      </div>
+      <div class="f-fix"><b>建议</b>：<code>verify_commands</code> 改为 <b>受控枚举</b>（<code>mvn_offline_test</code> / <code>mvn_offline_compile</code> / <code>gradle_test</code>），
+        命令模板由服务端持有；确需自定义时走白名单 + 参数数组（不经 shell）+ 超时 + CPU/内存/磁盘上限 + 输出脱敏。
+        沙箱侧再加网络 egress 全禁、只读挂载源码、独立非 root 用户。</div>
+    </div>
+
+    <div class="finding p1">
+      <div class="f-top"><span class="sev b">C · 建议改</span><h4 class="f-title">"部分成功"必须显式，否则平台会误判清单完整性</h4></div>
+      <div class="f-body">
+        <p>Fortify 挂了、Mend 正常，<code>get_scan_report</code> 返回 12 条漏洞、<code>total=12</code>。
+          平台看到的是"这次只有 12 个问题"，而真相是"SCA 那一半根本没扫"。这类静默降级是安全工具最危险的输出。</p>
+        <p>OCR 在这件事上非常克制：<code>TerminalState</code> 只从覆盖集合推导，<code>partial</code> 还要再区分
+          "仅因预算停止"（可视为成功）与"存在操作性失败"（必须失败），并据此决定 CI 退出码。</p>
+      </div>
+      <div class="f-fix"><b>建议</b>：报告里固定加 <code>coverage: {engines_requested, engines_ok, engines_failed[], files_scanned, files_skipped}</code>；
+        <code>state</code> 用四态；只要 <code>engines_failed</code> 非空，即使 <code>items</code> 有内容也标 <code>partial</code>。
+        <b>让"清单不完整"成为结构化事实，而不是靠平台猜。</b></div>
+    </div>
+  </section>
+
+  <!-- 04 不要照搬 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">04</span><h2>四件不要照搬的事</h2></div>
+    <p class="sec-desc">说"能借鉴"很容易，说清边界才有用。以下四处 OCR 的经验会误导你。</p>
+    <div class="nogo">
+      <div class="ng">
+        <div class="t"><i>×</i>进程模型：一次性 CLI + 本地会话文件</div>
+        <div class="s">OCR 每次运行一个进程，会话写本地 JSONL，靠 <code>--resume</code> 人工续跑。你要 300 仓库、webhook 触发、异步轮询，
+          必须有常驻服务 + 持久任务队列 + 分布式锁。<b>能借的是"状态迁移先落盘"的纪律，不是存储介质。</b></div>
+      </div>
+      <div class="ng">
+        <div class="t"><i>×</i>鉴权：只有 Host 白名单，没有调用方身份</div>
+        <div class="s">OCR 的 viewer 仅做 loopback 限制，MCP client 走 stdio 无鉴权——因为它假设"操作者就是仓库主人"。
+          你的调用方是平台，背后是不同项目组，必须做<b>调用方认证（mTLS/token）+ 仓库级授权 + 审计日志</b>，这块 OCR 零经验。</div>
+      </div>
+      <div class="ng">
+        <div class="t"><i>×</i>沙箱：它从不执行代码</div>
+        <div class="s">OCR 只读 git 与文件，最大的"执行"就是 <code>git</code>。你的修复闭环要编译、跑单测、离线解析 Maven 依赖，
+          是整个系统里最重、最容易出事的一层，没有任何可抄的实现。</div>
+      </div>
+      <div class="ng">
+        <div class="t"><i>×</i>基线：它每次运行互相独立</div>
+        <div class="s">OCR 没有"跨运行基线"概念，每次评审自洽。你必须有基线快照 + 指纹库 + 跨版本比对，
+          可以借 <code>Coverage</code>/<code>Excluded</code> 的快照结构，但存储、索引、过期策略要自己设计。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 顺序 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">05</span><h2>落地顺序</h2></div>
+    <p class="sec-desc">按"先定契约、再做确定性、最后接 AI"排，避免在错的模型上堆代码。</p>
+    <div class="card steps" style="padding:14px 26px">
+      <div class="step"><div class="n">P0</div><div><div class="t">先定统一漏洞模型与指纹规则</div>
+        <div class="s">字段（vuln_id / fingerprint / cwe / severity / sources[] / status / reachable）与指纹算法先评审定稿，写成一页 ADR。
+          这东西一旦上线再改，历史基线全部作废。</div></div></div>
+      <div class="step"><div class="n">P0</div><div><div class="t">把增量界定做成一个纯函数库</div>
+        <div class="s">对标 <code>diff.ResolveInput</code>：输入 (repo, base_ref, head_ref, mode)，输出冻结端点 + 变更文件集。
+          零 I/O 依赖之外的东西，可单测覆盖所有模式矩阵。</div></div></div>
+      <div class="step"><div class="n">P1</div><div><div class="t">引擎 adapter 只做"原始报告 → 统一模型"</div>
+        <div class="s">先接一个真引擎（Fortify），把 severity 映射表、rule 命名空间、报告归档路径定死；
+          第二个引擎（Mend）接入时应<b>只新增 adapter，不改 core</b>——这是架构是否成立的判据。</div></div></div>
+      <div class="step"><div class="n">P1</div><div><div class="t">任务状态机 + 契约测试，先于修复闭环</div>
+        <div class="s">5 个 Tool 的 schema、错误码、partial 语义先用假数据跑通并做契约测试（对标 OCR 的
+          <code>action-contract.yml</code> / <code>plugin-contract.yml</code>）。修复链路最贵，别在契约没稳时开写。</div></div></div>
+      <div class="step"><div class="n">P2</div><div><div class="t">修复闭环按轮次做快照，而不是按"一次任务"</div>
+        <div class="s">3 轮迭代 = 3 个 checkpoint，每轮可独立回看 diff / 编译输出 / 重扫结果。
+          超限转人工时，把三轮的证据一起交给平台，而不是只回 <code>ITERATION_EXCEEDED</code>。</div></div></div>
+      <div class="step"><div class="n">P2</div><div><div class="t">把"AI 只标注、不删改"写成硬约束</div>
+        <div class="s">降噪结论输出为 <code>false_positive_suspected</code> 字段而非过滤掉条目（你的图里已经是这个思路，值得上升为纪律）；
+          修复 patch 限制文件数/行数，防提示注入后大改。</div></div></div>
+    </div>
+  </section>
+
+  <footer>
+    <b>依据</b>：本报告结论基于对 <code>alibaba/open-code-review</code>（HEAD <code>9007ae8</code>，v1.14.3）源码的逐项核对，
+    文中每条 OCR 机制均标注文件与行号，可直接查阅：<code>internal/diff/git.go</code>、<code>internal/session/manifest.go</code>、
+    <code>cmd/opencodereview/sarif.go</code>、<code>cmd/opencodereview/review_cmd.go</code>、<code>internal/mcp/</code>、<code>acp/</code>。
+    需求侧依据为《代码漏洞治理 MCP —— 实现要求》及其架构图（增量扫描链路 / AI 修复闭环）。
+  </footer>
+
+</div>
+</body>
+</html>

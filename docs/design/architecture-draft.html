@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安全漏洞治理 MCP · 架构与框架设计</title>
+<style>
+  :root{
+    --bg:#f5f6f8;--card:#fff;--ink:#12141a;--ink-2:#3d4350;--ink-3:#6b7280;
+    --line:#e5e7eb;--line-2:#eef0f3;--brand:#2f5cff;--brand-soft:#eef2ff;
+    --ok:#0f9d58;--ok-soft:#e9f7ef;--warn:#c47f00;--warn-soft:#fdf4e3;
+    --risk:#d0453a;--risk-soft:#fdeeec;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:15px;line-height:1.72;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1140px;margin:0 auto;padding:0 28px 92px}
+  code{font-family:var(--mono);font-size:.87em;background:#f3f4f6;border:1px solid var(--line-2);
+    padding:1px 5px;border-radius:4px;color:#2b2f38;white-space:nowrap}
+  .hero{padding:58px 0 4px}
+  .eyebrow{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--brand)}
+  h1{font-size:37px;line-height:1.2;margin:16px 0 0;letter-spacing:-.02em;font-weight:700}
+  h1 .sub{display:block;font-size:18px;font-weight:500;color:var(--ink-3);margin-top:12px;letter-spacing:0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .pill{font-size:12.5px;padding:5px 11px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+  .pill b{color:var(--ink)}
+
+  section{margin-top:54px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+  .sec-no{font-family:var(--mono);font-size:12.5px;color:var(--brand);font-weight:600;
+    background:var(--brand-soft);border-radius:6px;padding:2px 8px}
+  h2{font-size:23px;margin:0;letter-spacing:-.01em;font-weight:650}
+  .sec-desc{color:var(--ink-3);margin:6px 0 22px;font-size:14.2px;max-width:840px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 26px}
+
+  /* decisions */
+  .dec{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .d-item{background:#fff;border:1px solid var(--line);border-radius:11px;padding:15px 16px}
+  .d-item .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .d-item .v{font-size:15px;font-weight:650;margin-top:5px;line-height:1.35}
+  .d-item .s{font-size:11.8px;color:var(--ink-3);margin-top:5px;line-height:1.55}
+
+  /* layers */
+  .layer{display:grid;grid-template-columns:150px 1fr 250px;gap:14px;align-items:center;
+    background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 15px}
+  .layer.det{border-color:#c5d5ff;background:#f8faff}
+  .layer .rail{font-size:12.5px;font-weight:700;line-height:1.4}
+  .layer .rail span{display:block;font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--ink-3);margin-top:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:11.6px;padding:2px 8px;border-radius:5px;background:#f6f7f9;border:1px solid #e6e9ee;
+    font-family:var(--mono);color:#3f4753}
+  .layer .dep{font-size:11.3px;color:#6b7280;border-left:2px dashed #d7dce5;padding-left:11px;line-height:1.6}
+  .layer .dep b{display:block;font-size:9.8px;letter-spacing:.09em;text-transform:uppercase;color:var(--brand);margin-bottom:1px}
+  .arrow{text-align:center;color:#c3cbd8;font-size:12px;line-height:1;margin:4px 0}
+
+  /* tree */
+  pre{margin:0;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:18px 20px;font-family:var(--mono);font-size:12.3px;line-height:1.72;color:#2f3540}
+  pre .c{color:#8a929f}
+  pre .f{color:#1a6fb5}
+  pre .n{color:#7c3aed}
+
+  /* code */
+  .code{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+  .code .h{font-family:var(--mono);font-size:11.5px;color:#5b6472;background:#fafbfc;
+    border-bottom:1px solid var(--line-2);padding:7px 14px;display:flex;justify-content:space-between}
+  .code .h span{color:#98a1b0}
+  .code pre{border:none;border-radius:0;background:#fff;font-size:12.1px;padding:14px 16px;line-height:1.68}
+  .k{color:#a626a4}.ty{color:#1a6fb5}.st{color:#0a7a44}.cm{color:#98a1b0}
+
+  table{width:100%;border-collapse:collapse;font-size:13.1px}
+  th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);
+    font-weight:650;padding:0 10px 10px;border-bottom:1px solid var(--line)}
+  td{padding:10px;border-bottom:1px solid var(--line-2);vertical-align:top;color:var(--ink-2);line-height:1.65}
+  tr:last-child td{border-bottom:none}
+  td b{color:var(--ink);font-weight:600}
+  .mono{font-family:var(--mono);font-size:11.6px;color:#3f4753}
+
+  /* state machine */
+  .sm{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .node{font-family:var(--mono);font-size:11.8px;padding:5px 11px;border-radius:7px;
+    background:#f6f7f9;border:1px solid #e2e6ec;color:#3f4753}
+  .node.ok{background:var(--ok-soft);border-color:#c9e9d8;color:#0a6b3f}
+  .node.bad{background:var(--risk-soft);border-color:#f2cfcb;color:#a3352b}
+  .node.mid{background:var(--warn-soft);border-color:#f0e0c0;color:#8a5a00}
+  .node.act{background:var(--brand-soft);border-color:#d3dfff;color:#2447c9}
+  .sep{color:#c3cbd8;font-size:12px}
+
+  /* flow svg wrapper */
+  .flow{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 20px 14px;overflow-x:auto}
+
+  /* steps */
+  .step{display:grid;grid-template-columns:30px 1fr;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line-2)}
+  .step:last-child{border-bottom:none}
+  .step .n{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--brand);
+    background:var(--brand-soft);border-radius:6px;height:22px;display:flex;align-items:center;justify-content:center}
+  .step .t{font-size:13.4px;color:var(--ink)}
+  .step .t em{font-style:normal;font-family:var(--mono);font-size:11.8px;color:#1a6fb5}
+
+  .warn-box{background:var(--risk-soft);border:1px solid #f2cfcb;border-radius:10px;padding:14px 18px;
+    font-size:13.2px;color:#8a3229;line-height:1.7;margin-top:14px}
+  .warn-box b{color:#7a241c}
+
+  footer{margin-top:50px;padding-top:20px;border-top:1px solid var(--line);font-size:12.4px;color:var(--ink-3);line-height:1.75}
+
+  @media (max-width:980px){
+    .dec{grid-template-columns:repeat(2,1fr)}
+    .layer{grid-template-columns:1fr;gap:7px}
+    .layer .dep{border-left:none;padding-left:0;border-top:1px dashed #e0e4ea;padding-top:6px}
+  }
+  @media (max-width:640px){.wrap{padding:0 18px 60px}h1{font-size:29px}}
+  @media print{body{background:#fff}.card,.layer,.code,.flow,pre{break-inside:avoid}section{margin-top:30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow"><span class="dot"></span>架构设计 · 定稿</div>
+    <h1>代码漏洞治理 MCP
+      <span class="sub">六层框架、接口契约、数据模型与两条主链路的时序</span>
+    </h1>
+    <div class="meta">
+      <span class="pill">形态 <b>常驻服务 + MCP Tool</b></span>
+      <span class="pill">规模 <b>300 仓库</b></span>
+      <span class="pill">部署 <b>全内网</b></span>
+      <span class="pill">模型 <b>Qwen3</b></span>
+      <span class="pill">版本 <b>v0.1 设计稿</b></span>
+    </div>
+  </header>
+
+  <!-- 00 决策 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">00</span><h2>五个先定下来的决策</h2></div>
+    <p class="sec-desc">
+      架构图好看不好看其次，这五个决策决定了后面三个月的返工量。每条都给了理由，你可以逐条推翻，但不要默认。
+    </p>
+    <div class="dec">
+      <div class="d-item">
+        <div class="k">语言</div><div class="v">Go 1.24+</div>
+        <div class="s">单二进制投内网、goroutine 适配 300 仓库并发、可直接复用 OCR 的 diff / 状态机 / MCP 结构</div>
+      </div>
+      <div class="d-item">
+        <div class="k">协议</div><div class="v">Streamable HTTP</div>
+        <div class="s">平台是远程调用方；stdio 仅留本地调试。mTLS + token 双保险</div>
+      </div>
+      <div class="d-item">
+        <div class="k">存储</div><div class="v">PG 单库</div>
+        <div class="s">队列用 <code>FOR UPDATE SKIP LOCKED</code>，不引 Redis——内网少一个组件少一类故障</div>
+      </div>
+      <div class="d-item">
+        <div class="k">沙箱</div><div class="v">K8s Job</div>
+        <div class="s">NetworkPolicy 全禁出网、只读挂源码、emptyDir 工作区、CPU/内存 quota</div>
+      </div>
+      <div class="d-item">
+        <div class="k">模型</div><div class="v">Provider 抽象</div>
+        <div class="s">OpenAI 兼容协议，endpoint/model/token 全配置化，禁止硬编码</div>
+      </div>
+    </div>
+    <p class="sec-desc" style="margin-top:14px;margin-bottom:0">
+      若团队只接受 Java：<b>分层与接口契约完全不变</b>，换成 Spring Boot + JPA 即可，边界比语言重要。
+      但沙箱执行与 git 操作建议独立成进程，别和 Web 服务共享生命周期。
+    </p>
+  </section>
+
+  <!-- 01 分层 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">01</span><h2>分层职责与依赖方向</h2></div>
+    <p class="sec-desc">
+      核心约束只有一条：<b>依赖只能向下，且 <code>core/</code> 不依赖任何 I/O</b>。
+      违反这条，"去重错了""指纹错了"这类最致命的 bug 就只能等 300 个仓库跑完才发现。
+    </p>
+
+    <div class="layer">
+      <div class="rail">接入层<span>internal/mcp</span></div>
+      <div class="chips"><span class="chip">5 个 Tool</span><span class="chip">schema 校验</span><span class="chip">分页</span><span class="chip">错误码映射</span><span class="chip">鉴权</span></div>
+      <div class="dep"><b>依赖</b>→ task（只调接口，不做业务）</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">编排层<span>internal/task</span></div>
+      <div class="chips"><span class="chip">状态机</span><span class="chip">队列</span><span class="chip">仓库级互斥</span><span class="chip">配额</span><span class="chip">checkpoint</span></div>
+      <div class="dep"><b>依赖</b>→ core / engine / fix / store</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer det">
+      <div class="rail">确定性核心<span>internal/core</span></div>
+      <div class="chips"><span class="chip">scope</span><span class="chip">vuln 身份</span><span class="chip">dedup</span><span class="chip">baseline</span><span class="chip">coverage</span></div>
+      <div class="dep"><b>依赖</b>→ 无。纯函数，零网络、零数据库、零模型</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">引擎适配层<span>internal/engine</span></div>
+      <div class="chips"><span class="chip">registry</span><span class="chip">fortify</span><span class="chip">mend</span><span class="chip">severity 映射</span><span class="chip">原始报告归档</span></div>
+      <div class="dep"><b>依赖</b>→ core（只消费统一模型）</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">修复闭环<span>internal/fix</span></div>
+      <div class="chips"><span class="chip">plan</span><span class="chip">patch 校验</span><span class="chip">verify</span><span class="chip">rescan</span><span class="chip">commit / MR</span></div>
+      <div class="dep"><b>依赖</b>→ sandbox / llm / vcs / core</div>
+    </div>
+    <div class="arrow">↓</div>
+
+    <div class="layer">
+      <div class="rail">执行层<span>internal/sandbox</span></div>
+      <div class="chips"><span class="chip">k8s job</span><span class="chip">docker（备选）</span><span class="chip">离线 Maven</span><span class="chip">资源配额</span></div>
+      <div class="dep"><b>依赖</b>→ 无业务依赖，只认 Spec</div>
+    </div>
+
+    <div class="warn-box">
+      <b>反向依赖是红线。</b><code>engine</code> 里出现 <code>task</code> 的 import、
+      <code>core</code> 里出现 <code>database/sql</code> 或 <code>net/http</code>，都应在 CI 里直接判失败。
+      这条用 <code>go list -deps</code> 写 5 行脚本就能守住，比代码评审可靠。
+    </div>
+  </section>
+
+  <!-- 02 目录 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">02</span><h2>模块目录</h2></div>
+    <p class="sec-desc">按"变更频率"切分：<code>core</code> 最稳定、<code>engine</code> 增删最频繁，两者之间用统一模型隔开。</p>
+<pre>sec-mcp/
+├── <span class="f">cmd/secmcp/main.go</span>          <span class="c"># 只做装配：读配置、连依赖、起 server</span>
+├── <span class="f">internal/</span>
+│   ├── <span class="n">mcp/</span>                    <span class="c"># 协议层：tool 定义、schema、错误码、分页</span>
+│   │   ├── server.go            <span class="c"># Streamable HTTP + mTLS + 鉴权中间件</span>
+│   │   ├── tools.go             <span class="c"># 5 个 tool 的注册与参数绑定</span>
+│   │   └── errors.go            <span class="c"># 内部错误 → 对外 code 的唯一映射点</span>
+│   ├── <span class="n">task/</span>                   <span class="c"># 编排层</span>
+│   │   ├── manager.go           <span class="c"># 创建 / 查询 / 取消</span>
+│   │   ├── state.go             <span class="c"># 状态机与合法迁移</span>
+│   │   ├── worker.go            <span class="c"># SKIP LOCKED 取任务 + heartbeat</span>
+│   │   └── quota.go             <span class="c"># 仓库级互斥、引擎并发、令牌桶</span>
+│   ├── <span class="n">core/</span>                   <span class="c"># ★ 纯函数，可 100% 单测，禁止 I/O</span>
+│   │   ├── scope/               <span class="c"># 增量界定：Resolve() / 冻结端点</span>
+│   │   ├── vuln/                <span class="c"># 统一模型、Identity、ContentFP</span>
+│   │   ├── dedup/               <span class="c"># 跨引擎聚簇</span>
+│   │   ├── baseline/            <span class="c"># 基线 diff：new/reopened/existing/fixed</span>
+│   │   └── coverage/            <span class="c"># 覆盖记账（决定 completed/partial）</span>
+│   ├── <span class="n">engine/</span>                 <span class="c"># 适配层</span>
+│   │   ├── registry.go          <span class="c"># 声明式注册表 + 版本探测</span>
+│   │   ├── adapter.go           <span class="c"># Adapter 接口</span>
+│   │   ├── fortify/             <span class="c"># FPR 解析 + severity 映射</span>
+│   │   ├── mend/                <span class="c"># SCA 报告解析</span>
+│   │   └── mock/                <span class="c"># 回放真实报告样本，测适配层</span>
+│   ├── <span class="n">fix/</span>                    <span class="c"># 修复闭环</span>
+│   │   ├── loop.go              <span class="c"># iteration 控制与 checkpoint</span>
+│   │   ├── patch.go             <span class="c"># patch 合法性校验（路径/大小/文件类型）</span>
+│   │   └── verify.go            <span class="c"># 受控命令枚举 → 执行</span>
+│   ├── <span class="n">sandbox/</span>                <span class="c"># 执行层</span>
+│   │   ├── sandbox.go           <span class="c"># Prepare / Exec / Destroy</span>
+│   │   └── k8s.go               <span class="c"># Job + NetworkPolicy + quota</span>
+│   ├── <span class="n">llm/</span>                    <span class="c"># Qwen3（OpenAI 兼容）</span>
+│   ├── <span class="n">vcs/</span>                    <span class="c"># gitlab：clone / push / MR</span>
+│   ├── <span class="n">store/</span>                  <span class="c"># PG 访问层，只暴露仓储接口</span>
+│   └── <span class="n">obs/</span>                    <span class="c"># 日志、指标、审计</span>
+├── <span class="f">pkg/api/</span>                    <span class="c"># MCP 对外 DTO（工具返回体的唯一真源）</span>
+├── <span class="f">migrations/</span>                 <span class="c"># SQL 迁移</span>
+└── <span class="f">deploy/</span>                     <span class="c"># helm chart / k8s manifests</span></pre>
+  </section>
+
+  <!-- 03 接口 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">03</span><h2>核心接口契约</h2></div>
+    <p class="sec-desc">
+      四个接口定完，模块就能并行开发。注意 <code>core</code> 的三个函数都是纯函数签名——没有 <code>ctx</code>、没有 <code>db</code>、没有 <code>client</code>。
+    </p>
+
+    <div class="code">
+      <div class="h">internal/core/scope <span>增量界定</span></div>
+<pre><span class="cm">// Mode 对应三种触发方式；full 用于首次建基线</span>
+<span class="k">type</span> Mode <span class="k">string</span>
+<span class="k">const</span> (
+    ModeRange  Mode = <span class="st">"range"</span>
+    ModePush   Mode = <span class="st">"push"</span>
+    ModeManual Mode = <span class="st">"manual"</span>
+    ModeFull   Mode = <span class="st">"full"</span>
+)
+
+<span class="cm">// Resolution 是这次扫描的"封存输入"：端点已解析成 SHA，后续一切读取都锚定它</span>
+<span class="k">type</span> Resolution <span class="k">struct</span> {
+    BaseSHA    <span class="k">string</span> <span class="cm">// merge-base 或 webhook 的 before</span>
+    HeadSHA    <span class="k">string</span> <span class="cm">// 必填，绝不接受分支名</span>
+    ExactRange <span class="k">string</span> <span class="cm">// base..head，可直接喂给 git diff</span>
+    IsFull     <span class="k">bool</span>
+}
+
+<span class="cm">// Resolve 只做一件事：把 ref 解析成不可变的 SHA 三元组。context 仅用于取消。</span>
+<span class="k">func</span> Resolve(ctx context.Context, repo <span class="k">string</span>, req Request) (Resolution, <span class="k">error</span>)
+
+<span class="cm">// Filter 是纯函数：输入变更清单，输出"要送引擎"的可审子集 + 排除原因</span>
+<span class="k">func</span> Filter(changes []Change) (kept []Change, excluded []Exclusion)</pre>
+    </div>
+
+    <div class="code">
+      <div class="h">internal/core/vuln <span>身份与指纹（最关键）</span></div>
+<pre><span class="cm">// Identity 的四个字段全部内容无关：不含行号、不含原始 message、不含扫描批次</span>
+<span class="k">type</span> Identity <span class="k">struct</span> {
+    EngineFamily <span class="k">string</span> <span class="cm">// fortify | mend | &lt;国产&gt;，用于跨引擎聚簇时的"同源"判断</span>
+    RuleFamily   <span class="k">string</span> <span class="cm">// CWE-89 或规则前缀，不是厂商私有 rule id</span>
+    Path         <span class="k">string</span> <span class="cm">// 仓库相对路径，已归一化</span>
+    Symbol       <span class="k">string</span> <span class="cm">// 方法签名（含参数类型，不含行号）</span>
+}
+
+<span class="cm">// VulnID 稳定：代码上下移动、格式化、加注释都不变 —— 这是基线与跨仓库关联的主键</span>
+<span class="k">func</span> (i Identity) VulnID() <span class="k">string</span>   <span class="cm">// sha256(engine|rule|path|symbol)[:16]</span>
+
+<span class="cm">// ContentFP 敏感：sink 片段归一化（去空白/去注释/去变量名）后哈希</span>
+<span class="cm">// 用途只有一个：判断"还是不是同一个漏洞"（是否被改过）</span>
+<span class="k">func</span> ContentFP(sink <span class="k">string</span>) <span class="k">string</span>
+
+<span class="k">type</span> Finding <span class="k">struct</span> {
+    VulnID    <span class="k">string</span>
+    ContentFP <span class="k">string</span>
+    CWE       <span class="k">string</span>
+    Severity  Severity      <span class="cm">// 归一化后：critical|high|medium|low|info</span>
+    Sources   []Source      <span class="cm">// 每个引擎的原始断言全保留，不因去重丢失</span>
+    Status    Status        <span class="cm">// new|reopened|existing|fixed|false_positive_suspected</span>
+    Changed   <span class="k">bool</span>          <span class="cm">// VulnID 不变但 ContentFP 变了 → 同一漏洞被改写</span>
+    Reachable *<span class="k">bool</span>
+}</pre>
+    </div>
+
+    <div class="code">
+      <div class="h">internal/engine <span>适配层</span></div>
+<pre><span class="k">type</span> Adapter <span class="k">interface</span> {
+    Name() <span class="k">string</span>
+    Kind() Kind                          <span class="cm">// SAST | SCA</span>
+    Version(ctx context.Context) (<span class="k">string</span>, <span class="k">error</span>) <span class="cm">// ★ 基线可比性靠它</span>
+    Scan(ctx context.Context, req Request) (Artifact, <span class="k">error</span>) <span class="cm">// 原始报告，落 MinIO</span>
+    Normalize(a Artifact) ([]vuln.Raw, <span class="k">error</span>)        <span class="cm">// 原始 → 统一模型，纯函数</span>
+    SeverityMap() map[<span class="k">string</span>]vuln.Severity                  <span class="cm">// 数据化，不写 switch</span>
+}</pre>
+    </div>
+
+    <div class="code">
+      <div class="h">internal/sandbox <span>执行层</span></div>
+<pre><span class="k">type</span> Sandbox <span class="k">interface</span> {
+    Prepare(ctx context.Context, spec Spec) (Session, <span class="k">error</span>)  <span class="cm">// 拉码 + 切 SHA + 预热依赖</span>
+    Exec(ctx context.Context, s Session, cmd Command) (Result, <span class="k">error</span>) <span class="cm">// 枚举命令，非字符串</span>
+    Destroy(ctx context.Context, s Session) <span class="k">error</span>          <span class="cm">// 必须幂等，defer 调用</span>
+}
+
+<span class="cm">// Command 是枚举而不是字符串 —— 这是防 RCE 的第一道闸</span>
+<span class="k">type</span> Command <span class="k">string</span>
+<span class="k">const</span> (
+    CmdMavenOfflineTest    Command = <span class="st">"mvn_offline_test"</span>
+    CmdMavenOfflineCompile Command = <span class="st">"mvn_offline_compile"</span>
+    CmdGradleTest          Command = <span class="st">"gradle_test"</span>
+)</pre>
+    </div>
+  </section>
+
+  <!-- 04 数据模型 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">04</span><h2>数据模型（六张表起步）</h2></div>
+    <p class="sec-desc">
+      只列决定架构的表。<code>findings</code> 与 <code>baselines</code> 是跨扫描状态的真源，<code>artifacts</code> 只存指针。
+    </p>
+    <div class="card" style="padding:20px 22px">
+      <table>
+        <thead><tr><th style="width:150px">表</th><th style="width:44%">关键字段</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><b>tasks</b></td>
+            <td class="mono">id, type(scan|fix), repo_url, base_sha, head_sha, state, error_code, created_by, trace_id, started_at, finished_at</td>
+            <td>两类任务共用一张表，靠 <code>type</code> 区分；<code>trace_id</code> 贯穿日志与指标</td></tr>
+          <tr><td><b>task_iterations</b></td>
+            <td class="mono">task_id, no, state, patch_ref, verify_log_ref, rescan_ref, started_at, finished_at</td>
+            <td>修复的每一轮一条；超限转人工时把全部轮次打包交回平台</td></tr>
+          <tr><td><b>findings</b></td>
+            <td class="mono">vuln_id PK, repo_url, cwe, severity, path, symbol, content_fp, status, first_seen_scan, last_seen_scan</td>
+            <td><b>跨扫描的主键</b>。<code>vuln_id</code> 不含行号、不含批次</td></tr>
+          <tr><td><b>finding_sources</b></td>
+            <td class="mono">vuln_id, engine, engine_rule_id, engine_severity, line, raw_ref, last_seen_scan</td>
+            <td>一个漏洞多引擎命中就是多行；<code>line</code> 允许变，不影响主键</td></tr>
+          <tr><td><b>baselines</b></td>
+            <td class="mono">repo_url, engine_set_hash, rule_pack_ver, scan_id, snapshot_ref</td>
+            <td><b>可比性凭证</b>：<code>engine_set_hash</code> 或规则版本一变，旧基线即失效</td></tr>
+          <tr><td><b>artifacts</b></td>
+            <td class="mono">id, task_id, kind(report|patch|log|diff), uri, sha256, size</td>
+            <td>MinIO 指针 + 校验和；报告归档是后面调降噪策略的唯一依据</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 05 状态机 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">05</span><h2>两个状态机</h2></div>
+    <p class="sec-desc">
+      状态只能通过显式迁移函数改，禁止业务代码直接 UPDATE <code>state</code>。
+      终态一旦写入即不可变——这是审计可回溯的前提。
+    </p>
+
+    <div class="card" style="margin-bottom:12px">
+      <div style="font-size:13.5px;font-weight:650;margin-bottom:12px">扫描任务</div>
+      <div class="sm">
+        <span class="node act">queued</span><span class="sep">→</span>
+        <span class="node">scoping</span><span class="sep">→</span>
+        <span class="node">scanning</span><span class="sep">→</span>
+        <span class="node">aggregating</span><span class="sep">→</span>
+        <span class="node ok">completed</span>
+        <span class="sep">|</span>
+        <span class="node mid">partial</span>
+        <span class="sep">|</span>
+        <span class="node bad">failed</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--ink-3);margin-top:10px;line-height:1.7">
+        <b>partial 的判定规则</b>：只要有引擎失败或文件被跳过，即使有结果也必须标 partial。
+        <code>completed</code> 只表示"请求的全部引擎、全部文件都拿到了确定结论"。
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:650;margin-bottom:12px">修复任务（每轮独立 checkpoint）</div>
+      <div class="sm">
+        <span class="node act">queued</span><span class="sep">→</span>
+        <span class="node">preparing</span><span class="sep">→</span>
+        <span class="node">editing</span><span class="sep">→</span>
+        <span class="node">verifying</span><span class="sep">→</span>
+        <span class="node">rescanning</span><span class="sep">→</span>
+        <span class="node">committing</span><span class="sep">→</span>
+        <span class="node ok">completed</span>
+      </div>
+      <div class="sm" style="margin-top:10px">
+        <span class="node mid">retry（iteration+1）</span><span class="sep">↩</span>
+        <span class="node mid">need_human（超 3 轮）</span>
+        <span class="node bad">failed</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--ink-3);margin-top:10px;line-height:1.7">
+        <code>verifying</code> 失败回到 <code>editing</code> 时，<b>必须把编译/测试输出作为下一轮的上下文</b>，
+        否则模型会重复同一个错误改法。
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 时序 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">06</span><h2>两条主链路</h2></div>
+
+    <div style="font-size:14px;font-weight:650;margin:6px 0 12px">扫描链路</div>
+    <div class="flow">
+      <svg viewBox="0 0 1110 132" width="100%" role="img" aria-label="扫描链路六步">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#b6bfcc"/></marker>
+        </defs>
+        <g font-family="-apple-system,'Segoe UI','PingFang SC',sans-serif">
+          <rect x="0" y="16" width="170" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="12" y="38" font-size="10" fill="#2f5cff" font-weight="600">① 冻结端点</text>
+          <text x="12" y="56" font-size="11.5" fill="#12141a" font-weight="600">Resolve()</text>
+          <text x="12" y="73" font-size="10" fill="#6b7280">merge-base → SHA</text>
+
+          <rect x="186" y="16" width="170" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="198" y="38" font-size="10" fill="#2f5cff" font-weight="600">② 文件过滤</text>
+          <text x="198" y="56" font-size="11.5" fill="#12141a" font-weight="600">Filter()</text>
+          <text x="198" y="73" font-size="10" fill="#6b7280">删/二进制/非 Java</text>
+
+          <rect x="372" y="16" width="170" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="384" y="38" font-size="10" fill="#2f5cff" font-weight="600">③ 引擎扫描</text>
+          <text x="384" y="56" font-size="11.5" fill="#12141a" font-weight="600">Adapter.Scan()</text>
+          <text x="384" y="73" font-size="10" fill="#6b7280">并发受限 · 报告归档</text>
+
+          <rect x="558" y="16" width="170" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="570" y="38" font-size="10" fill="#2f5cff" font-weight="600">④ 归一与去重</text>
+          <text x="570" y="56" font-size="11.5" fill="#12141a" font-weight="600">Normalize + Dedup</text>
+          <text x="570" y="73" font-size="10" fill="#6b7280">VulnID / ContentFP</text>
+
+          <rect x="744" y="16" width="170" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="756" y="38" font-size="10" fill="#2f5cff" font-weight="600">⑤ 基线 diff</text>
+          <text x="756" y="56" font-size="11.5" fill="#12141a" font-weight="600">baseline.Diff()</text>
+          <text x="756" y="73" font-size="10" fill="#6b7280">new / reopened</text>
+
+          <rect x="930" y="16" width="170" height="72" rx="9" fill="#eef2ff" stroke="#c5d5ff"/>
+          <text x="942" y="38" font-size="10" fill="#2f5cff" font-weight="600">⑥ 清单与记账</text>
+          <text x="942" y="56" font-size="11.5" fill="#12141a" font-weight="600">report + coverage</text>
+          <text x="942" y="73" font-size="10" fill="#6b7280">completed / partial</text>
+
+          <line x1="172" y1="52" x2="182" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a1)"/>
+          <line x1="358" y1="52" x2="368" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a1)"/>
+          <line x1="544" y1="52" x2="554" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a1)"/>
+          <line x1="730" y1="52" x2="740" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a1)"/>
+          <line x1="916" y1="52" x2="926" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a1)"/>
+
+          <text x="0" y="112" font-size="10.5" fill="#8a929f">①② 在 pure 层完成，可在毫秒级单测；③ 是唯一对外部引擎的调用；④⑤ 决定"这次新增了什么"</text>
+        </g>
+      </svg>
+    </div>
+
+    <div style="font-size:14px;font-weight:650;margin:22px 0 12px">修复链路（循环）</div>
+    <div class="flow">
+      <svg viewBox="0 0 1110 190" width="100%" role="img" aria-label="修复闭环五步与回退">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#b6bfcc"/></marker>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#d0a35a"/></marker>
+        </defs>
+        <g font-family="-apple-system,'Segoe UI','PingFang SC',sans-serif">
+          <rect x="0" y="16" width="192" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="12" y="38" font-size="10" fill="#2f5cff" font-weight="600">① 沙箱准备</text>
+          <text x="12" y="56" font-size="11.5" fill="#12141a" font-weight="600">Prepare()</text>
+          <text x="12" y="73" font-size="10" fill="#6b7280">切 SHA · 离线依赖预热</text>
+
+          <rect x="232" y="16" width="192" height="72" rx="9" fill="#fff" stroke="#c9d4ff"/>
+          <text x="244" y="38" font-size="10" fill="#7c3aed" font-weight="600">② Qwen3 改码</text>
+          <text x="244" y="56" font-size="11.5" fill="#12141a" font-weight="600">plan + patch</text>
+          <text x="244" y="73" font-size="10" fill="#6b7280">路径/大小/文件类型校验</text>
+
+          <rect x="464" y="16" width="192" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="476" y="38" font-size="10" fill="#2f5cff" font-weight="600">③ 编译 + 单测</text>
+          <text x="476" y="56" font-size="11.5" fill="#12141a" font-weight="600">Exec(枚举命令)</text>
+          <text x="476" y="73" font-size="10" fill="#6b7280">超时/配额/无出网</text>
+
+          <rect x="696" y="16" width="192" height="72" rx="9" fill="#fff" stroke="#dfe3ea"/>
+          <text x="708" y="38" font-size="10" fill="#2f5cff" font-weight="600">④ 定向重扫</text>
+          <text x="708" y="56" font-size="11.5" fill="#12141a" font-weight="600">rescan</text>
+          <text x="708" y="73" font-size="10" fill="#6b7280">目标消除？新增？</text>
+
+          <rect x="928" y="16" width="172" height="72" rx="9" fill="#e9f7ef" stroke="#c9e9d8"/>
+          <text x="940" y="38" font-size="10" fill="#0a6b3f" font-weight="600">⑤ 提交</text>
+          <text x="940" y="56" font-size="11.5" fill="#12141a" font-weight="600">commit → PR</text>
+          <text x="940" y="73" font-size="10" fill="#6b7280">只提 PR，不自动合并</text>
+
+          <line x1="194" y1="52" x2="228" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a2)"/>
+          <line x1="426" y1="52" x2="460" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a2)"/>
+          <line x1="658" y1="52" x2="692" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a2)"/>
+          <line x1="890" y1="52" x2="924" y2="52" stroke="#b6bfcc" stroke-width="1.4" marker-end="url(#a2)"/>
+
+          <path d="M560 88 L560 126 L328 126 L328 92" fill="none" stroke="#d0a35a" stroke-width="1.4"
+                stroke-dasharray="4 3" marker-end="url(#a3)"/>
+          <text x="574" y="122" font-size="10.5" fill="#8a5a00">验证或重扫不通过 → iteration+1（≤3），编译日志回灌下一轮</text>
+          <text x="574" y="140" font-size="10.5" fill="#8a5a00">超限 → need_human，三轮 patch/日志/结果一并交回平台</text>
+          <text x="0" y="176" font-size="10.5" fill="#8a929f">每轮的 patch、日志、重扫结果都落到 task_iterations + MinIO，进程重启后可从中断轮次继续</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 07 选型 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">07</span><h2>技术选型与取舍</h2></div>
+    <div class="card" style="padding:20px 22px">
+      <table>
+        <thead><tr><th style="width:110px">组件</th><th style="width:150px">选择</th><th>理由 / 备选</th></tr></thead>
+        <tbody>
+          <tr><td><b>MCP SDK</b></td><td class="mono">modelcontextprotocol/go-sdk</td><td>官方维护，OCR 已在用；Streamable HTTP 与 stdio 同一套工具定义</td></tr>
+          <tr><td><b>HTTP 框架</b></td><td class="mono">标准库 net/http + 中间件</td><td>MCP 只有一个端点，引入 gin/echo 收益有限；mTLS 用 <code>tls.Config.ClientAuth</code> 直接做</td></tr>
+          <tr><td><b>数据库</b></td><td class="mono">PostgreSQL 16</td><td>任务队列用 SKIP LOCKED 即可，不必上 Redis；JSONB 适合存 coverage / sources 快照</td></tr>
+          <tr><td><b>对象存储</b></td><td class="mono">MinIO</td><td>原始报告、patch、编译日志。报告必须留档——它是后期调降噪策略的唯一依据</td></tr>
+          <tr><td><b>沙箱</b></td><td class="mono">K8s Job</td><td>无 K8s 时退化为 Docker + cgroup v2；两者都实现 <code>Sandbox</code> 接口</td></tr>
+          <tr><td><b>Git 操作</b></td><td class="mono">os/exec 调 git</td><td>不用 go-git：大仓库性能与 LFS 兼容性差。命令全部写死，不拼 shell</td></tr>
+          <tr><td><b>可观测</b></td><td class="mono">OTel + Prometheus</td><td>task 一个 trace，engine 一个 span；指标盯 <code>engine_failure_rate</code>、<code>iteration_p95</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 08 错误码 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">08</span><h2>错误码：在原 9 个基础上补 4 个</h2></div>
+    <p class="sec-desc">
+      原则：<b>平台能据此决定"重试 / 换引擎 / 转人工 / 告警"</b>，而不是只知道"失败了"。
+    </p>
+    <div class="card" style="padding:20px 22px">
+      <table>
+        <thead><tr><th style="width:190px">code</th><th style="width:100px">性质</th><th>平台的应对</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">REPO_NOT_FOUND / REF_NOT_FOUND</td><td>输入</td><td>不重试，提示用户核对仓库与分支</td></tr>
+          <tr><td class="mono">PERMISSION_DENIED</td><td>输入</td><td>不重试，找管理员授权 service account</td></tr>
+          <tr><td class="mono">ENGINE_UNAVAILABLE</td><td>依赖</td><td>可重试；持续失败则降级为 partial 并在清单里标 <code>engines_failed</code></td></tr>
+          <tr><td class="mono">SANDBOX_FAILED</td><td>基础设施</td><td>可重试一次；仍失败则转人工</td></tr>
+          <tr><td class="mono"><b>SANDBOX_TIMEOUT</b></td><td>基础设施 <span style="color:#c47f00">新增</span></td><td>可重试，但需调大配额；与 FAILED 区分开才知道该不该加资源</td></tr>
+          <tr><td class="mono">VERIFY_FAILED</td><td>业务</td><td>进入下一轮迭代；不是系统故障，不应触发告警</td></tr>
+          <tr><td class="mono"><b>VERIFY_TIMEOUT</b></td><td>业务 <span style="color:#c47f00">新增</span></td><td>命令超时而非失败：多半是单测太慢，需排除或不作为门禁</td></tr>
+          <tr><td class="mono">ITERATION_EXCEEDED</td><td>业务</td><td>转人工，附全部轮次证据</td></tr>
+          <tr><td class="mono">COMMIT_FAILED</td><td>依赖</td><td>可重试；检查分支保护与 service account 权限</td></tr>
+          <tr><td class="mono">VULN_NOT_FOUND</td><td>输入</td><td>不重试，清单可能已过期</td></tr>
+          <tr><td class="mono"><b>REF_DRIFT</b></td><td>并发 <span style="color:#c47f00">新增</span></td><td>修复期间 HEAD 被他人推进：中止，让平台在新 SHA 上重开任务</td></tr>
+          <tr><td class="mono"><b>BASELINE_STALE</b></td><td>一致性 <span style="color:#c47f00">新增</span></td><td>引擎集或规则版本已变：拒绝增量，要求全量重扫重建基线</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 09 边界 -->
+  <section>
+    <div class="sec-head"><span class="sec-no">09</span><h2>边界与三条反模式</h2></div>
+    <div class="card">
+      <p style="margin:0 0 10px;font-size:13.6px;color:var(--ink-2)"><b>明确不做</b>：前端视图（平台负责）、自动合并 PR（只提 MR）、自研 SAST/SCA 引擎、托管模型。</p>
+      <p style="margin:0 0 10px;font-size:13.6px;color:var(--ink-2)"><b>反模式一</b>：让 Qwen3 决定"哪些漏洞算重复"。模型可以给建议，但聚簇必须由 <code>VulnID</code> 决定，否则同一漏洞今天合并、明天拆开，平台侧的跟踪表单会错乱。</p>
+      <p style="margin:0 0 10px;font-size:13.6px;color:var(--ink-2)"><b>反模式二</b>：用 Redis/内存做任务队列。300 仓库 × 多轮迭代，进程一重启队列全丢，且无法回答"这个 task_id 后来怎么样了"。</p>
+      <p style="margin:0;font-size:13.6px;color:var(--ink-2)"><b>反模式三</b>：把引擎原始报告直接塞进 <code>get_scan_report</code> 返回体。引擎字段会变、会带用户不可见的内部路径，必须先在 <code>Normalize</code> 里转成统一模型。</p>
+    </div>
+  </section>
+
+  <footer>
+    <b>下一步</b>：① 用一页 ADR 把 §03 的身份与指纹算法、§08 的错误码钉死；② 先实现 <code>core/scope</code> + <code>core/vuln</code> 并配单测（无外部依赖，两三天可完成）；
+    ③ 接第一个真引擎（Fortify），验证"只加 adapter、不改 core"是否成立——这是架构能否站住的第一块试金石。
+  </footer>
+
+</div>
+</body>
+</html>
