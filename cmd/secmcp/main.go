@@ -1,0 +1,580 @@
+// Command secmcp runs the code-vulnerability governance service.
+//
+// Two entry points share one wiring: `serve` speaks MCP over stdio or Streamable
+// HTTP, and `scan` runs a single scan synchronously for smoke tests and CI.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"secmcp/internal/config"
+	"secmcp/internal/core/scope"
+	"secmcp/internal/core/vuln"
+	"secmcp/internal/engine"
+	"secmcp/internal/fix"
+	"secmcp/internal/llm"
+	"secmcp/internal/mcpserver"
+	"secmcp/internal/rescan"
+	"secmcp/internal/sandbox"
+	"secmcp/internal/sandbox/k8s"
+	"secmcp/internal/scan"
+	"secmcp/internal/store/postgres"
+	"secmcp/internal/task"
+	"secmcp/internal/vcs/gitlab"
+)
+
+var version = "0.2.0"
+
+func main() { os.Exit(run(os.Args[1:])) }
+
+func run(args []string) int {
+	if len(args) == 0 {
+		usage()
+		return 2
+	}
+	switch args[0] {
+	case "serve":
+		return cmdServe(args[1:])
+	case "scan":
+		return cmdScan(args[1:])
+	case "tasks":
+		return cmdTasks(args[1:])
+	case "resume":
+		return cmdResume(args[1:])
+	case "version", "-v", "--version":
+		fmt.Println("secmcp", version)
+		return 0
+	case "help", "-h", "--help":
+		usage()
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", args[0])
+		usage()
+		return 2
+	}
+}
+
+func usage() {
+	fmt.Fprint(os.Stderr, `secmcp - code vulnerability governance MCP
+
+  secmcp serve [--data DIR] [--repo-root DIR] [--http ADDR]
+      Run the MCP server. Defaults to stdio; --http switches to Streamable HTTP.
+
+  secmcp scan --repo DIR [--base REF] [--head REF] [--engines a,b] [--json]
+      Run one scan synchronously and print the report.
+
+  secmcp tasks [--data DIR]
+      List persisted tasks, newest first.
+
+  secmcp resume <task_id> [--data DIR] [--config FILE]
+      Re-run a task, refusing when the repository or scope changed since it ran.
+
+  secmcp version
+`)
+}
+
+// app wires the layers once; both transports and the CLI share it.
+type app struct {
+	store  task.Store
+	reg    *engine.Registry
+	names  []string
+	rescan engine.Adapter
+	mgr    *task.Manager
+	git    scope.GitRunner
+	exts   []string
+	sbx    sandbox.Sandbox
+	pub    fix.Publisher
+	close  func() error
+	// shared is true when the queue lives in a database, so restart recovery is
+	// handled by lease expiry instead of a startup scan.
+	shared bool
+}
+
+func newApp(dataDir, configPath string) (*app, error) {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return nil, err
+	}
+	if dataDir == "" {
+		dataDir = cfg.DataDir
+	}
+	if dataDir == "" {
+		dataDir = defaultDataDir()
+	}
+
+	store, queue, closeStore, shared, err := buildStorage(cfg, dataDir)
+	if err != nil {
+		return nil, err
+	}
+
+	reg, names, err := cfg.Registry()
+	if err != nil {
+		return nil, err
+	}
+
+	a := &app{
+		store:  store,
+		reg:    reg,
+		names:  names,
+		mgr:    task.NewManager(store, 256),
+		git:    scope.ExecGit{},
+		exts:   cfg.ExtensionsOrDefault(),
+		sbx:    newSandbox(cfg.Sandbox),
+		pub:    newPublisher(cfg.GitLab),
+		close:  closeStore,
+		shared: shared,
+	}
+	if queue != nil {
+		a.mgr.SetQueue(queue)
+	}
+	if cfg.RescanEngine != "" {
+		adapter, ok := reg.Get(cfg.RescanEngine)
+		if !ok {
+			return nil, fmt.Errorf("rescan engine %q is not configured", cfg.RescanEngine)
+		}
+		a.rescan = adapter
+	}
+
+	a.mgr.Register(task.TypeScan, func(ctx context.Context, t *task.Task) error {
+		return scan.Run(ctx, t, scan.Deps{
+			Git: a.git, Registry: a.reg, Store: a.store, Save: a.store.Save, Extensions: a.exts,
+		})
+	})
+	// Resume validators re-derive what the task examines and compare it with the
+	// recorded identity. Without this, "resume" could quietly scan a moved branch.
+	a.mgr.RegisterResumeValidator(task.TypeScan, func(ctx context.Context, t *task.Task) error {
+		if t.InputIdentity == "" {
+			return nil
+		}
+		current, err := scan.CurrentIdentity(ctx, a.git, t)
+		if err != nil {
+			return fmt.Errorf("resolve current input: %w", err)
+		}
+		if current != t.InputIdentity {
+			return fmt.Errorf("%w: repository, refs, engines or file scope changed", task.ErrIdentityMismatch)
+		}
+		return nil
+	})
+	a.mgr.RegisterResumeValidator(task.TypeFix, func(_ context.Context, t *task.Task) error {
+		if t.InputIdentity == "" {
+			return nil
+		}
+		if fix.CurrentIdentity(t) != t.InputIdentity {
+			return fmt.Errorf("%w: ref or target vulnerability changed", task.ErrIdentityMismatch)
+		}
+		return nil
+	})
+
+	a.mgr.Register(task.TypeFix, func(ctx context.Context, t *task.Task) error {
+		return fix.Run(ctx, t, fix.Deps{
+			Sandbox:   a.sbx,
+			Planner:   plannerFromEnv(),
+			Rescanner: a.rescannerFor(t),
+			Publisher: a.pub,
+			Git:       a.git,
+			Save:      a.store.Save,
+		})
+	})
+	return a, nil
+}
+
+// rescannerFor binds the rescan adapter to the finding set of the scan that
+// produced the target, so a patch is only blamed for regressions it caused.
+func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
+	if a.rescan == nil {
+		return nil
+	}
+	var baseline []vuln.Finding
+	if t.SourceTaskID != "" {
+		if src, err := a.store.Get(t.SourceTaskID); err == nil {
+			baseline = src.Findings
+		}
+	}
+	return &rescan.Scanner{Adapter: a.rescan, Baseline: baseline}
+}
+
+// newSandbox selects the execution environment. The default is the local one:
+// it isolates files but not the network or the CPU, so a deployment that runs
+// untrusted patches should switch to k8s.
+func newSandbox(cfg config.SandboxConfig) sandbox.Sandbox {
+	if cfg.Type == "k8s" {
+		return &k8s.Sandbox{
+			Namespace: cfg.Namespace, Image: cfg.Image,
+			CPULimit: cfg.CPULimit, MemLimit: cfg.MemLimit,
+			AllowEgress: cfg.AllowEgress,
+		}
+	}
+	return sandbox.Local{}
+}
+
+// buildStorage picks the persistence backend. File storage keeps the service
+// dependency-free; postgres is what makes several replicas safe, because the
+// queue moves into the database alongside the tasks.
+func buildStorage(cfg *config.Config, dataDir string) (task.Store, task.Queue, func() error, bool, error) {
+	if cfg.Storage.Type != "postgres" {
+		if dataDir == "" {
+			dataDir = cfg.Storage.DataDir
+		}
+		if dataDir == "" {
+			dataDir = defaultDataDir()
+		}
+		fs, err := task.NewFileStore(dataDir)
+		if err != nil {
+			return nil, nil, nil, false, err
+		}
+		return fs, nil, func() error { return nil }, false, nil
+	}
+
+	env := cfg.Storage.DSNEnv
+	if env == "" {
+		env = "SECMCP_PG_DSN"
+	}
+	dsn := os.Getenv(env)
+	if dsn == "" {
+		return nil, nil, nil, false, fmt.Errorf("storage.type=postgres but %s is empty", env)
+	}
+
+	pg, err := postgres.Open(context.Background(), dsn)
+	if err != nil {
+		return nil, nil, nil, false, err
+	}
+	return pg, pg, pg.Close, true, nil
+}
+
+// newPublisher wires GitLab publishing. Disabled by default: a service that
+// pushes branches the moment it is installed is a surprise nobody wants.
+func newPublisher(cfg config.GitLabConfig) fix.Publisher {
+	if !cfg.Enabled {
+		return nil
+	}
+	token := ""
+	if cfg.TokenEnv != "" {
+		token = os.Getenv(cfg.TokenEnv)
+	}
+	return gitlabPublisher{p: &gitlab.Publisher{
+		BaseURL: cfg.BaseURL, Token: token,
+		ProjectID: cfg.ProjectID, RemoteURL: cfg.RemoteURL,
+	}}
+}
+
+// gitlabPublisher adapts the GitLab client to fix.Publisher without making the
+// VCS package depend on the fix loop.
+type gitlabPublisher struct {
+	p *gitlab.Publisher
+}
+
+func (g gitlabPublisher) Publish(ctx context.Context, req fix.PublishRequest) (fix.PublishResult, error) {
+	res, err := g.p.Publish(ctx, gitlab.PublishRequest{
+		Dir: req.Dir, Branch: req.Branch, BaseBranch: req.BaseBranch,
+		Title: req.Title, Description: req.Description,
+	})
+	return fix.PublishResult{Pushed: res.Pushed, MRURL: res.MRURL}, err
+}
+
+func defaultDataDir() string {
+	if d := os.Getenv("SECMCP_DATA"); d != "" {
+		return d
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".secmcp-data"
+	}
+	return filepath.Join(home, ".secmcp")
+}
+
+// plannerFromEnv keeps credentials and endpoints in deployment config. The
+// service must never hardcode an internal model endpoint.
+func plannerFromEnv() fix.Planner {
+	base := os.Getenv("SECMCP_LLM_BASE_URL")
+	model := os.Getenv("SECMCP_LLM_MODEL")
+	if base == "" || model == "" {
+		return nil
+	}
+	return llm.NewPlanner(base, os.Getenv("SECMCP_LLM_API_KEY"), model)
+}
+
+func cmdServe(args []string) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	dataDir := fs.String("data", "", "data directory (default ~/.secmcp)")
+	repoRoot := fs.String("repo-root", "", "directory that relative repo_url values resolve against")
+	httpAddr := fs.String("http", "", "listen address for Streamable HTTP, e.g. 127.0.0.1:8765")
+	configPath := fs.String("config", "", "engines/config file (JSON); empty uses built-in defaults")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	a, err := newApp(*dataDir, *configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go a.mgr.Run(ctx, 4)
+
+	// File storage keeps the queue in this process, so a restart has to re-enqueue
+	// whatever was in flight. With Postgres the lease expires and any replica can
+	// claim the task, so a startup scan is neither needed nor safe.
+	if !a.shared {
+		if n, err := a.mgr.Recover(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: recover interrupted tasks: %v\n", err)
+		} else if n > 0 {
+			fmt.Fprintf(os.Stderr, "recovered %d interrupted task(s)\n", n)
+		}
+	}
+
+	server := mcpserver.New(mcpserver.Config{
+		Manager: a.mgr, Registry: a.reg, Store: a.store,
+		RepoRoot: *repoRoot, Extensions: a.exts, Version: version,
+	})
+
+	if *httpAddr == "" {
+		if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	srv := &http.Server{Addr: *httpAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
+	fmt.Fprintf(os.Stderr, "secmcp listening on %s\n", *httpAddr)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func cmdScan(args []string) int {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	repo := fs.String("repo", ".", "repository directory")
+	base := fs.String("base", "", "base ref; empty runs a full scan")
+	head := fs.String("head", "HEAD", "head ref")
+	engines := fs.String("engines", "sarif", "comma-separated engine names")
+	configPath := fs.String("config", "", "engines/config file (JSON)")
+	asJSON := fs.Bool("json", false, "print the raw task JSON")
+	failOn := fs.String("fail-on", "none", "exit 1 when a new finding reaches this severity: none|critical|high|medium|low")
+	dataDir := fs.String("data", "", "data directory")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	a, err := newApp(*dataDir, *configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+
+	abs, err := filepath.Abs(*repo)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+
+	t := &task.Task{
+		ID: task.NewID("scn"), Type: task.TypeScan, RepoURL: *repo, RepoDir: abs,
+		BaseRef: *base, HeadRef: *head, CreatedAt: time.Now().UTC(),
+		Engines: splitList(*engines),
+		Mode:    modeOf(*base),
+		State:   task.StateQueued,
+	}
+
+	if err := scan.Run(context.Background(), t, scan.Deps{
+		Git: a.git, Registry: a.reg, Store: a.store, Save: a.store.Save, Extensions: a.exts,
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+
+	if *asJSON {
+		data, _ := json.MarshalIndent(t, "", "  ")
+		fmt.Println(string(data))
+	} else {
+		printTask(t)
+	}
+
+	if t.State == task.StateFailed {
+		return 1
+	}
+	return failCode(*failOn, t)
+}
+
+func cmdResume(args []string) int {
+	// Accept `resume <id> --data X` as well as `resume --data X <id>`: Go's flag
+	// package stops at the first positional argument, so the id is moved last.
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		args = append(append([]string{}, args[1:]...), args[0])
+	}
+
+	fs := flag.NewFlagSet("resume", flag.ContinueOnError)
+	dataDir := fs.String("data", "", "data directory")
+	configPath := fs.String("config", "", "engines/config file (JSON)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: secmcp resume <task_id>")
+		return 2
+	}
+
+	a, err := newApp(*dataDir, *configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+
+	id := fs.Arg(0)
+	if err := a.mgr.ResumeSync(context.Background(), id); err != nil {
+		if errors.Is(err, task.ErrIdentityMismatch) {
+			fmt.Fprintf(os.Stderr, "error: %s: %v\n", task.CodeResumeMismatch, err)
+		} else {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		}
+		return 1
+	}
+
+	t, err := a.mgr.Get(id)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+	fmt.Printf("resumed %s  state=%s  identity=%s\n", t.ID, t.State, t.InputIdentity)
+	return 0
+}
+
+func cmdTasks(args []string) int {
+	fs := flag.NewFlagSet("tasks", flag.ContinueOnError)
+	dataDir := fs.String("data", "", "data directory")
+	configPath := fs.String("config", "", "engines/storage config file (JSON)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	a, err := newApp(*dataDir, *configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+	list, err := a.store.List()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+	if len(list) == 0 {
+		fmt.Println("no tasks")
+		return 0
+	}
+	for _, t := range list {
+		fmt.Printf("%-28s %-6s %-12s %-14s %s\n", t.ID, t.Type, t.State, t.ErrorCode, t.RepoDir)
+	}
+	return 0
+}
+
+func printTask(t *task.Task) {
+	fmt.Printf("task %s  state=%s", t.ID, t.State)
+	if t.Coverage != nil {
+		fmt.Printf("  engines_ok=%v  failed=%d", t.Coverage.EnginesOK, len(t.Coverage.EnginesFailed))
+	}
+	fmt.Println()
+
+	if t.Coverage != nil {
+		fmt.Printf("files selected=%d skipped=%d  weak identity=%d\n",
+			t.Coverage.FilesSelected, t.Coverage.FilesSkipped, t.Coverage.IdentityWeak)
+	}
+	if t.ErrorCode != "" {
+		fmt.Printf("error: %s: %s\n", t.ErrorCode, t.ErrorMsg)
+	}
+
+	counts := map[vuln.Status]int{}
+	for _, f := range t.Findings {
+		counts[f.Status]++
+	}
+	fmt.Printf("findings total=%d new=%d existing=%d reopened=%d fixed=%d\n\n",
+		len(t.Findings), counts[vuln.StatusNew], counts[vuln.StatusExisting],
+		counts[vuln.StatusReopened], counts[vuln.StatusFixed])
+
+	for _, f := range t.Findings {
+		fmt.Printf("[%-8s] %-8s %-9s %s:%d  %s\n",
+			f.Status, f.Severity, f.CWE, f.Path, f.StartLine, f.Symbol)
+	}
+	for _, l := range t.Logs {
+		if l.Level == "warn" || l.Level == "error" {
+			fmt.Printf("  ! %s: %s\n", l.Stage, l.Message)
+		}
+	}
+}
+
+func failCode(mode string, t *task.Task) int {
+	threshold := map[string]int{"critical": 5, "high": 4, "medium": 3, "low": 2}[mode]
+	if threshold == 0 {
+		return 0
+	}
+	for _, f := range t.Findings {
+		if f.Status != vuln.StatusNew && f.Status != vuln.StatusReopened {
+			continue
+		}
+		if rank(f.Severity) >= threshold {
+			return 1
+		}
+	}
+	return 0
+}
+
+func rank(s vuln.Severity) int {
+	switch s {
+	case vuln.SeverityCritical:
+		return 5
+	case vuln.SeverityHigh:
+		return 4
+	case vuln.SeverityMedium:
+		return 3
+	case vuln.SeverityLow:
+		return 2
+	default:
+		return 1
+	}
+}
+
+func modeOf(base string) scope.Mode {
+	if base == "" {
+		return scope.ModeFull
+	}
+	return scope.ModeIncremental
+}
+
+func splitList(s string) []string {
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
