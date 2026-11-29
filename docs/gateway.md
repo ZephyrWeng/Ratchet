@@ -16,6 +16,8 @@
 | 工作区 | `/var/lib/scangateway/<job_id>/` |
 | 许可的路径源 | `/srv/repos`、`/opt` |
 
+> 主机地址不在文档里写死：仓库可能公开，`<scan-host>` 从组内渠道获取。
+
 ## API
 
 所有接口除 `/healthz` 外都需要 `Authorization: Bearer <token>`。
