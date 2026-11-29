@@ -67,6 +67,9 @@ go list -deps ./internal/core/... | grep -E 'net/http|database/sql' && exit 1
 | `internal/llm` | OpenAI 兼容的补丁生成客户端 | 不内置任何 endpoint |
 | `internal/vcs/gitlab` | 推分支 + 创建 MR | 只提不合 |
 | `internal/store/postgres` | PG 存储 + `SKIP LOCKED` 共享队列 | 与 `FileStore` 同接口 |
+| `internal/gateway` | 扫描服务的队列、路径围栏、SARIF 存储 | 只搬运，不解释结果 |
+| `internal/engine/remote` | 把远端扫描服务当作引擎 | 复用 `engine/sarif`，不改核心 |
+| `cmd/scangateway` | 扫描服务入口（HTTP + systemd） | 与 CLI 分离部署 |
 
 ## 3. 核心契约
 
@@ -238,7 +241,28 @@ fix_vulnerability
 
 密钥一律通过 `*_env` 间接引用，配置文件里不出现明文。
 
-## 9. 与早期设计稿的偏离
+## 9. 共享扫描服务
+
+团队只有一套引擎和一份漏洞库。`scangateway` 把它们包成 HTTP 服务，`engine/remote` 在客户端侧适配：
+
+```
+ratchet scan --config engines.remote.json
+        │  POST /v1/scans {source, engines, files}
+        ▼
+scangateway ── semgrep / trivy ──> SARIF ──> GET /sarif/{engine}
+        │
+        └─ 队列（并发 1）、路径围栏、报告落盘
+```
+
+为什么不让每人本地装：trivy 的漏洞库解包后 1.8 GB，semgrep 的规则每次拉取；更重要的是**版本一致**——两个人用不同规则包扫同一个仓库，结论不同却都自称"扫过了"。
+
+三个约束必须记住：
+
+- `source.kind=path` 指的是**服务器上的路径**，不是调用方本机路径；
+- `files` 只对 SAST 生效，SCA 需要清单文件，仍整树扫描并在 `results[].note` 注明；
+- 网关的 `path` 源被围栏在配置的根目录内（先解析符号链接），`git` 源有主机白名单，否则这个接口就是 SSRF 探针。
+
+## 10. 与早期设计稿的偏离
 
 | 设计稿 | 当前实现 | 原因 |
 | --- | --- | --- |

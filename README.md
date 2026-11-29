@@ -292,6 +292,7 @@ Fortify 也能导出 SARIF；导不出时再写 `engine/fortify` 解析 FVDL，
 
 ```
 cmd/ratchet/              CLI：serve / scan / tasks / resume
+cmd/scangateway/          团队扫描服务（HTTP + 队列，包装 semgrep / trivy）
 docs/                    需求、架构、验收标准；design/ 为早期设计稿
 deploy/                  docker-compose（PostgreSQL）、Dockerfile、引擎配置示例
 examples/demo-java/      自建漏洞样例（SAST + SCA）
@@ -311,6 +312,7 @@ internal/engine/         Adapter 契约 + 注册表
 internal/engine/sarif/   SARIF 2.1.0 解析与归一化
 internal/engine/sarifdir/ 摄取 `.ratchet/reports` 下的报告
 internal/engine/remote/  把团队扫描服务当作引擎（HTTP + 轮询 + SARIF）
+internal/gateway/        扫描服务的队列、路径围栏与 SARIF 存储
 internal/engine/external/ 跑外部命令并摄取其 SARIF（配置驱动）
 internal/engine/mock/    确定性引擎，用于测试与离线演示
 internal/rescan/         修复后的重扫：目标是否消失、是否引入新问题
