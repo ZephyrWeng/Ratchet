@@ -11,15 +11,17 @@ import (
 )
 
 type fakeRunner struct {
-	findings map[string]int
-	fail     map[string]bool
-	calls    int
+	findings  map[string]int
+	fail      map[string]bool
+	calls     int
+	lastFiles []string
 }
 
-func (f *fakeRunner) Run(ctx context.Context, dir, engine, out string) (int, error) {
+func (f *fakeRunner) Run(ctx context.Context, dir, engine, out string, files []string) (RunResult, error) {
 	f.calls++
+	f.lastFiles = files
 	if f.fail[engine] {
-		return 0, errors.New("engine exploded")
+		return RunResult{}, errors.New("engine exploded")
 	}
 	n := f.findings[engine]
 	results := make([]string, n)
@@ -28,9 +30,9 @@ func (f *fakeRunner) Run(ctx context.Context, dir, engine, out string) (int, err
 	}
 	body := `{"runs":[{"results":[` + strings.Join(results, ",") + `]}]}`
 	if err := os.WriteFile(out, []byte(body), 0o644); err != nil {
-		return 0, err
+		return RunResult{}, err
 	}
-	return n, nil
+	return RunResult{Findings: n}, nil
 }
 
 func waitFor(t *testing.T, m *Manager, id string) *Job {
@@ -224,9 +226,9 @@ type dirRecorder struct {
 	dir string
 }
 
-func (d *dirRecorder) Run(ctx context.Context, dir, engine, out string) (int, error) {
+func (d *dirRecorder) Run(ctx context.Context, dir, engine, out string, files []string) (RunResult, error) {
 	d.dir = dir
-	return 0, os.WriteFile(out, []byte(`{"runs":[]}`), 0o644)
+	return RunResult{}, os.WriteFile(out, []byte(`{"runs":[]}`), 0o644)
 }
 
 // A path source must be scanned where it lives. Running the engines in the job
@@ -251,5 +253,52 @@ func TestPathSourceScansTheGivenDirectory(t *testing.T) {
 	want, _ := filepath.EvalSymlinks(target)
 	if rec.dir != want {
 		t.Fatalf("engines ran in %q, want %q", rec.dir, want)
+	}
+}
+
+func TestNormalizeFiles(t *testing.T) {
+	ok := []string{"src/A.java", "./src/B.java", "src/../src/C.java"}
+	got, err := normalizeFiles(ok)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got) != 3 || got[1] != "src/B.java" || got[2] != "src/C.java" {
+		t.Fatalf("normalized = %v", got)
+	}
+
+	bad := [][]string{
+		{"../outside.java"},
+		{"/etc/passwd"},
+		{"-rf"},
+		{"src/../../escape.java"},
+	}
+	for _, in := range bad {
+		if _, err := normalizeFiles(in); !errors.Is(err, ErrBadFile) {
+			t.Errorf("%v: expected ErrBadFile, got %v", in, err)
+		}
+	}
+}
+
+func TestFilesReachTheRunner(t *testing.T) {
+	dir := t.TempDir()
+	runner := &fakeRunner{findings: map[string]int{"semgrep": 1}}
+	m := NewManager(Config{WorkDir: dir, AllowRoots: []string{dir}}, runner)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.Start(ctx)
+
+	job, err := m.Submit(Request{
+		Source:  Source{Kind: "path", Path: dir},
+		Engines: []string{"semgrep"},
+		Files:   []string{"src/A.java"},
+	})
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	waitFor(t, m, job.ID)
+
+	if len(runner.lastFiles) != 1 || runner.lastFiles[0] != "src/A.java" {
+		t.Fatalf("runner saw %v", runner.lastFiles)
 	}
 }

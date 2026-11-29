@@ -27,20 +27,38 @@ type CLIRunner struct {
 	// TrivyCacheDir must match where the DB was downloaded, otherwise trivy
 	// refuses to start with "--skip-db-update cannot be specified on first run".
 	TrivyCacheDir string
+
+	// exec is a seam for tests; nil means run the real process.
+	exec func(ctx context.Context, dir, bin string, args ...string) (int, string, error)
 }
 
-func (r *CLIRunner) Run(ctx context.Context, dir, engine, out string) (int, error) {
+func (r *CLIRunner) run(ctx context.Context, dir, bin string, args ...string) (int, string, error) {
+	if r.exec != nil {
+		return r.exec(ctx, dir, bin, args...)
+	}
+	return runCLI(ctx, dir, bin, args...)
+}
+
+func (r *CLIRunner) Run(ctx context.Context, dir, engine, out string, files []string) (RunResult, error) {
 	switch engine {
 	case EngineSemgrep:
-		return r.semgrep(ctx, dir, out)
+		n, err := r.semgrep(ctx, dir, out, files)
+		return RunResult{Findings: n}, err
 	case EngineTrivy:
-		return r.trivy(ctx, dir, out)
+		n, err := r.trivy(ctx, dir, out)
+		res := RunResult{Findings: n}
+		if len(files) > 0 {
+			// SCA needs the manifests around a file; scanning only the changed
+			// sources would silently report zero dependencies.
+			res.Note = "file filter is not applied to SCA; the whole tree was scanned"
+		}
+		return res, err
 	default:
-		return 0, fmt.Errorf("%w: %s", ErrUnknownEngine, engine)
+		return RunResult{}, fmt.Errorf("%w: %s", ErrUnknownEngine, engine)
 	}
 }
 
-func (r *CLIRunner) semgrep(ctx context.Context, dir, out string) (int, error) {
+func (r *CLIRunner) semgrep(ctx context.Context, dir, out string, files []string) (int, error) {
 	configs := r.SemgrepConfigs
 	if len(configs) == 0 {
 		configs = []string{"p/java"}
@@ -49,11 +67,15 @@ func (r *CLIRunner) semgrep(ctx context.Context, dir, out string) (int, error) {
 	for _, c := range configs {
 		args = append(args, "--config", c)
 	}
-	// "." rather than an absolute path: semgrep reports container-absolute URIs
-	// otherwise, and the caller expects repository-relative paths.
-	args = append(args, ".")
+	if len(files) == 0 {
+		// "." rather than an absolute path: semgrep reports container-absolute
+		// URIs otherwise, and the caller expects repository-relative paths.
+		args = append(args, ".")
+	} else {
+		args = append(args, files...)
+	}
 
-	code, stderr, err := runCLI(ctx, dir, r.SemgrepBin, args...)
+	code, stderr, err := r.run(ctx, dir, r.SemgrepBin, args...)
 	if err != nil && code != 1 {
 		return 0, cliError(EngineSemgrep, code, stderr, err)
 	}
@@ -75,7 +97,7 @@ func (r *CLIRunner) trivy(ctx context.Context, dir, out string) (int, error) {
 	}
 	args = append(args, ".")
 
-	code, stderr, err := runCLI(ctx, dir, r.TrivyBin, args...)
+	code, stderr, err := r.run(ctx, dir, r.TrivyBin, args...)
 	if err != nil {
 		return 0, cliError(EngineTrivy, code, stderr, err)
 	}

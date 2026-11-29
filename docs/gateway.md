@@ -35,9 +35,15 @@
 {
   "source": { "kind": "path", "path": "/opt/demo-java" },
   "engines": ["semgrep", "trivy"],
-  "timeout_sec": 600
+  "timeout_sec": 600,
+  "files": ["src/main/java/com/example/UserRepository.java"]
 }
 ```
+
+`files` 是**仓库相对路径**的变更集，用于增量扫描：给了就只扫这些文件，不给就扫整棵树。两条限制：
+
+- **只对 SAST 生效**。trivy 需要 `pom.xml` / `go.mod` 这类清单才能解析依赖，只给几个 `.java` 它什么也判定不了，所以 SCA 仍扫整树，并在该引擎的 `results[].note` 里写明 `file filter is not applied to SCA`——不写出来，调用方会以为过滤生效了。
+- 路径必须是相对路径，`../`、绝对路径、以 `-` 开头的都会在提交时被拒（400）。上限 5000 个文件。
 
 `source.kind` 两种：
 
@@ -131,6 +137,13 @@ go run ./cmd/ratchet scan --repo /srv/repos/demo --config deploy/engines.remote.
 **两个必须知道的约束：**
 
 1. `path` 源是**服务器上的路径**，不是本机路径。本机仓库要么推到 `/srv/repos`，要么用 `git` 源让网关自己 clone。
-2. 远程适配器目前是**整仓扫描**。增量语义仍由 Ratchet 的基线比对承担——结果不会因为扫全仓而全变成"新增"，但耗时是整仓的量级。要真正做到只扫变更文件，需要网关支持文件清单参数。
+2. 适配器会把 Ratchet 算出的变更集作为 `files` 传给网关：**SAST 只扫这些文件，SCA 仍扫整树**（见上文限制）。所以"只扫变更文件"对 semgrep 成立，对 trivy 不成立——SCA 的耗时仍与仓库大小相关。
 
-联调记录（2026-11-29）：`/opt/demo-java` 经公网网关扫出 2 条（CWE-78 L18、CWE-89 L26），与本机直接跑 semgrep 一致，耗时 7 秒。
+联调记录（2026-11-29）：
+
+| 扫描范围 | 结果 | 耗时 |
+| --- | --- | --- |
+| 整仓 `/opt/demo-java` | 2 条（CWE-78 L18、CWE-89 L26） | 7 s |
+| 只给 `UserRepository.java` | 1 条（CWE-89 L26） | 8 s |
+
+过滤后另一个文件的 CWE-78 不再出现，路径也全部落在请求的文件内——这条由 `TestLiveGateway` 在设置了 `RATCHET_SCAN_FILE` 时自动核对。

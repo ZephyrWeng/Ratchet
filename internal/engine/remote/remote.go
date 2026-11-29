@@ -90,6 +90,7 @@ func (e *Engine) Scan(ctx context.Context, req engine.Request) (engine.Artifact,
 	body := scanRequest{
 		Source:  source{Kind: "path", Path: req.RepoDir},
 		Engines: []string{e.ScanEngine},
+		Files:   req.Files,
 	}
 	var created job
 	if err := e.doJSON(ctx, http.MethodPost, "/v1/scans", body, &created); err != nil {
@@ -263,6 +264,9 @@ type scanRequest struct {
 	Source     source   `json:"source"`
 	Engines    []string `json:"engines,omitempty"`
 	TimeoutSec int      `json:"timeout_sec,omitempty"`
+	// Files is the changed set Ratchet already computed; the gateway decides
+	// per engine whether it can honour it.
+	Files []string `json:"files,omitempty"`
 }
 
 type job struct {

@@ -50,6 +50,11 @@ type Request struct {
 	Source     Source   `json:"source"`
 	Engines    []string `json:"engines,omitempty"`
 	TimeoutSec int      `json:"timeout_sec,omitempty"`
+
+	// Files narrows a SAST scan to the changed set, repository-relative.
+	// Empty means the whole tree. SCA ignores it: dependency resolution needs
+	// the manifests around the file, so a filtered trivy run proves nothing.
+	Files []string `json:"files,omitempty"`
 }
 
 // EngineResult is what one engine produced. SARIF is kept on disk and fetched
@@ -61,6 +66,9 @@ type EngineResult struct {
 	Findings   int    `json:"findings"`
 	DurationMS int64  `json:"duration_ms"`
 	Error      string `json:"error,omitempty"`
+	// Note explains a deliberate deviation, e.g. an engine that cannot honour
+	// the file filter. Silence there would look like the filter was applied.
+	Note string `json:"note,omitempty"`
 }
 
 type Job struct {
@@ -74,11 +82,17 @@ type Job struct {
 	Error      string         `json:"error,omitempty"`
 }
 
-// Runner executes one engine over a directory and writes SARIF to out. It
-// returns the number of findings so the API can answer "how many" without
-// parsing the report again.
+// RunResult is one engine's outcome. Note carries the reason an engine could
+// not honour the request, which is more useful than a silent partial result.
+type RunResult struct {
+	Findings int
+	Note     string
+}
+
+// Runner executes one engine over a directory and writes SARIF to out. files is
+// the caller's change set, repository-relative and possibly empty.
 type Runner interface {
-	Run(ctx context.Context, dir, engine, out string) (findings int, err error)
+	Run(ctx context.Context, dir, engine, out string, files []string) (RunResult, error)
 }
 
 type Config struct {
@@ -289,10 +303,11 @@ func (m *Manager) runOne(parent context.Context, id string) {
 		}
 		out := filepath.Join(dir, engine+".sarif")
 		start := time.Now()
-		findings, err := m.runner.Run(ctx, scanDir, engine, out)
+		rr, err := m.runner.Run(ctx, scanDir, engine, out, j.Request.Files)
 		res := EngineResult{
 			Engine:     engine,
-			Findings:   findings,
+			Findings:   rr.Findings,
+			Note:       rr.Note,
 			DurationMS: time.Since(start).Milliseconds(),
 		}
 		if err != nil {
@@ -366,6 +381,12 @@ func (m *Manager) finish(id string, st Status, msg string) {
 func (m *Manager) validate(req Request) (Request, error) {
 	out := Request{Source: req.Source, TimeoutSec: req.TimeoutSec}
 
+	files, err := normalizeFiles(req.Files)
+	if err != nil {
+		return Request{}, err
+	}
+	out.Files = files
+
 	if len(req.Engines) == 0 {
 		out.Engines = append([]string(nil), knownEngines...)
 	} else {
@@ -431,6 +452,38 @@ func (m *Manager) resolvePath(p string) (string, error) {
 	return "", fmt.Errorf("%w: %s is outside the allowed roots", ErrPathDenied, p)
 }
 
+// maxFiles caps one request. Beyond a few thousand paths the argv itself gets
+// unwieldy, and a change set that large is a full scan in disguise.
+const maxFiles = 5000
+
+// normalizeFiles keeps a caller from handing the scanner absolute paths or
+// traversal sequences, both of which would let a filtered scan read outside the
+// repository it was pointed at.
+func normalizeFiles(files []string) ([]string, error) {
+	if len(files) > maxFiles {
+		return nil, fmt.Errorf("%w: %d files exceeds the limit of %d", ErrBadFile, len(files), maxFiles)
+	}
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		// filepath.IsAbs alone is not enough: on Windows "/etc/passwd" is rooted
+		// but not absolute, so an absolute-looking path would slip through.
+		if strings.HasPrefix(f, "-") || filepath.IsAbs(f) || strings.HasPrefix(f, "/") ||
+			strings.HasPrefix(f, `\`) || filepath.VolumeName(f) != "" {
+			return nil, fmt.Errorf("%w: %q", ErrBadFile, f)
+		}
+		clean := filepath.Clean(f)
+		if clean == ".." || strings.HasPrefix(clean, ".."+string(os.PathSeparator)) {
+			return nil, fmt.Errorf("%w: %q", ErrBadFile, f)
+		}
+		out = append(out, filepath.ToSlash(clean))
+	}
+	return out, nil
+}
+
 func isKnownEngine(e string) bool {
 	for _, k := range knownEngines {
 		if e == k {
@@ -453,5 +506,6 @@ var (
 	ErrUnknownEngine = errors.New("unknown engine")
 	ErrBadSource     = errors.New("unsupported source kind")
 	ErrPathDenied    = errors.New("path is not allowed")
+	ErrBadFile       = errors.New("invalid file entry")
 	ErrHostDenied    = errors.New("git host is not allowed")
 )

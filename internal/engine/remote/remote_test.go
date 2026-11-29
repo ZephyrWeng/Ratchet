@@ -17,6 +17,8 @@ const sarifBody = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"semgrep
 "results":[{"ruleId":"r.sql","level":"error","message":{"text":"sql"},
 "locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/A.java"},"region":{"startLine":12,"snippet":{"text":"execute(q)"}}}}]}]}]}`
 
+var lastRequest scanRequest
+
 func stubGateway(t *testing.T, status string, engineErr string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -29,6 +31,7 @@ func stubGateway(t *testing.T, status string, engineErr string) *httptest.Server
 	mux.HandleFunc("POST /v1/scans", func(w http.ResponseWriter, r *http.Request) {
 		var req scanRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		lastRequest = req
 		if req.Source.Kind != "path" || req.Source.Path == "" {
 			t.Errorf("unexpected source: %+v", req.Source)
 		}
@@ -116,6 +119,22 @@ func TestFailedJobIsAnError(t *testing.T) {
 	_, err := e.Scan(context.Background(), engine.Request{RepoDir: "/tmp"})
 	if err == nil || !strings.Contains(err.Error(), "failed") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestChangedFilesAreForwarded(t *testing.T) {
+	srv := stubGateway(t, "succeeded", "")
+	defer srv.Close()
+	e := newTestEngine(t, srv)
+
+	if _, err := e.Scan(context.Background(), engine.Request{
+		RepoDir: "/srv/repos/demo",
+		Files:   []string{"src/A.java"},
+	}); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	if len(lastRequest.Files) != 1 || lastRequest.Files[0] != "src/A.java" {
+		t.Fatalf("files not forwarded: %+v", lastRequest.Files)
 	}
 }
 
