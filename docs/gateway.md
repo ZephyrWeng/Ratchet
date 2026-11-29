@@ -106,6 +106,31 @@ systemctl restart scangateway
 - 扫描器以 `scan` 用户运行，`ProtectSystem=full`、`ProtectHome=true`、`NoNewPrivileges=true`。
 - 服务不执行仓库里的任何脚本，只跑两个扫描器。
 
-## 与 Ratchet 的关系
+## 在 Ratchet 里使用
 
-现在 Ratchet 的 `engine/external` 是在本机跑命令。团队共用这个服务后，可以加一个 `engine/remote` 适配器：把 `Scan()` 实现为「POST /v1/scans → 轮询 → 拉回 SARIF」，`Normalize()` 复用现成的 `engine/sarif`。这样多人协作时不需要每人装引擎，也保证大家扫的是同一版本的工具与漏洞库。
+`internal/engine/remote` 已经实现好这个适配器：`Scan()` 是「POST → 轮询 → 拉 SARIF」，`Normalize()` 复用 `engine/sarif`。配置示例见 `deploy/engines.remote.json`：
+
+```json
+{
+  "engines": [
+    { "name": "semgrep", "kind": "sast",
+      "remote": { "endpoint": "http://<scan-host>:28089",
+                  "token_env": "RATCHET_SCAN_TOKEN", "engine": "semgrep" } },
+    { "name": "trivy", "kind": "sca",
+      "remote": { "endpoint": "http://<scan-host>:28089",
+                  "token_env": "RATCHET_SCAN_TOKEN", "engine": "trivy" } }
+  ]
+}
+```
+
+```bash
+export RATCHET_SCAN_TOKEN=<token>
+go run ./cmd/ratchet scan --repo /srv/repos/demo --config deploy/engines.remote.json
+```
+
+**两个必须知道的约束：**
+
+1. `path` 源是**服务器上的路径**，不是本机路径。本机仓库要么推到 `/srv/repos`，要么用 `git` 源让网关自己 clone。
+2. 远程适配器目前是**整仓扫描**。增量语义仍由 Ratchet 的基线比对承担——结果不会因为扫全仓而全变成"新增"，但耗时是整仓的量级。要真正做到只扫变更文件，需要网关支持文件清单参数。
+
+联调记录（2026-11-29）：`/opt/demo-java` 经公网网关扫出 2 条（CWE-78 L18、CWE-89 L26），与本机直接跑 semgrep 一致，耗时 7 秒。

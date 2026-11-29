@@ -12,6 +12,7 @@ import (
 	"ratchet/internal/engine"
 	"ratchet/internal/engine/external"
 	"ratchet/internal/engine/mock"
+	"ratchet/internal/engine/remote"
 	"ratchet/internal/engine/sarifdir"
 )
 
@@ -22,6 +23,19 @@ type Engine struct {
 	Out        string   `json:"out"`
 	Timeout    string   `json:"timeout"`
 	KeepReport bool     `json:"keep_report"`
+
+	// Remote runs the engine on the shared scan gateway instead of locally.
+	// It takes precedence over Argv: an entry with both is a configuration
+	// mistake, not a fallback.
+	Remote *RemoteEngine `json:"remote,omitempty"`
+}
+
+type RemoteEngine struct {
+	Endpoint string `json:"endpoint"`
+	// TokenEnv names the environment variable holding the token, so the secret
+	// never appears in the config file.
+	TokenEnv string `json:"token_env"`
+	Engine   string `json:"engine"`
 }
 
 type SandboxConfig struct {
@@ -106,6 +120,24 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 		kind, err := parseKind(e.Kind)
 		if err != nil {
 			return nil, nil, fmt.Errorf("engine %s: %w", e.Name, err)
+		}
+
+		if e.Remote != nil {
+			if e.Remote.Endpoint == "" || e.Remote.Engine == "" {
+				return nil, nil, fmt.Errorf("engine %s: remote needs endpoint and engine", e.Name)
+			}
+			token := ""
+			if e.Remote.TokenEnv != "" {
+				token = os.Getenv(e.Remote.TokenEnv)
+			}
+			adapter := remote.New(e.Remote.Endpoint, token, e.Remote.Engine, kind)
+			// The adapter is addressed by the configured name, so a deployment can
+			// run the same remote engine twice (different rulesets) without the
+			// registry collapsing them into one entry.
+			adapter.NameStr = e.Name
+			reg.Register(adapter)
+			names = append(names, e.Name)
+			continue
 		}
 
 		// No argv means "built-in fixture engine", which is what the demo and

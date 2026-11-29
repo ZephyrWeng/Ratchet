@@ -57,7 +57,12 @@ func main() {
 	defer stop()
 	mgr.Start(ctx)
 
-	srv := &gateway.Server{Manager: mgr, Token: *token, Version: version}
+	srv := &gateway.Server{
+		Manager:        mgr,
+		Token:          *token,
+		Version:        version,
+		EngineVersions: gateway.ProbeVersions(map[string]string{"semgrep": *semgrepBin, "trivy": *trivyBin}),
+	}
 	log.Printf("scangateway %s listening on %s (workers=%d, work=%s)", version, *addr, *workers, *work)
 	if err := srv.ListenAndServe(*addr); err != nil {
 		log.Fatalf("serve: %v", err)

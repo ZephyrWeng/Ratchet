@@ -119,3 +119,31 @@ func TestExtensionsDefault(t *testing.T) {
 		t.Fatal("expected default extensions")
 	}
 }
+
+func TestRemoteEngineIsWiredFromConfig(t *testing.T) {
+	t.Setenv("RATCHET_SCAN_TOKEN", "tok")
+	cfg := &Config{Engines: []Engine{{
+		Name: "semgrep-remote", Kind: "sast",
+		Remote: &RemoteEngine{Endpoint: "http://127.0.0.1:1", TokenEnv: "RATCHET_SCAN_TOKEN", Engine: "semgrep"},
+	}}}
+
+	reg, names, err := cfg.Registry()
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+	if len(names) == 0 || names[len(names)-1] != "semgrep-remote" {
+		t.Errorf("names = %v", names)
+	}
+	if _, ok := reg.Get("semgrep-remote"); !ok {
+		t.Error("remote engine not registered")
+	}
+}
+
+func TestRemoteEngineNeedsEndpointAndEngineName(t *testing.T) {
+	cfg := &Config{Engines: []Engine{{
+		Name: "broken", Kind: "sast", Remote: &RemoteEngine{Engine: "semgrep"},
+	}}}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("expected a configuration error")
+	}
+}

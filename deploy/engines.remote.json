@@ -1,0 +1,26 @@
+{
+  "rescan_engine": "semgrep",
+  "storage": {
+    "type": "file"
+  },
+  "engines": [
+    {
+      "name": "semgrep",
+      "kind": "sast",
+      "remote": {
+        "endpoint": "http://<scan-host>:28089",
+        "token_env": "RATCHET_SCAN_TOKEN",
+        "engine": "semgrep"
+      }
+    },
+    {
+      "name": "trivy",
+      "kind": "sca",
+      "remote": {
+        "endpoint": "http://<scan-host>:28089",
+        "token_env": "RATCHET_SCAN_TOKEN",
+        "engine": "trivy"
+      }
+    }
+  ]
+}

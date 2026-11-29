@@ -17,6 +17,10 @@ type Server struct {
 	Manager *Manager
 	Token   string
 	Version string
+
+	// EngineVersions is filled once at startup. Callers use it to decide whether
+	// a stored baseline is still comparable after a rules upgrade.
+	EngineVersions map[string]string
 }
 
 func (s *Server) Handler() http.Handler {
@@ -53,6 +57,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
 		"version": s.Version,
+		"engines": s.EngineVersions,
 		"time":    time.Now().UTC(),
 	})
 }
