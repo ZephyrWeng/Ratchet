@@ -17,6 +17,7 @@
 | [`docs/requirements.md`](docs/requirements.md) | 需求说明：R1–R7、5 个 Tool 的接口约定、错误码、交付边界 |
 | [`docs/architecture.md`](docs/architecture.md) | 架构说明：分层与依赖方向、包职责、核心契约、数据模型、状态机、安全边界 |
 | [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md) | 交付内容与验收标准（A–F 六组，A/B 为必备项） |
+| [`docs/gateway.md`](docs/gateway.md) | 团队扫描服务：HTTP API、鉴权、部署与运维 |
 | [`deploy/README.md`](deploy/README.md) | 本地 Docker 联调：拉起 PostgreSQL、跑真实引擎、排错 |
 | [`docs/design/`](docs/design/) | 早期设计稿（含尚未实现的部分），与代码的差异见架构文档第 9 节 |
 
@@ -184,6 +185,18 @@ identity = hash(repo, base_sha, head_sha, engines, extensions)
 `sources[].producer_fp`（带命名空间，例如 `matchBasedId/v1=…`，避免跨引擎误比）。
 当我们的身份因缺符号而漂移时，它可以把这个"新"漏洞认回旧的；但**只在身份匹配不上时才启用**，
 绝不覆盖精确匹配，命中后会标 `matched_by: producer_fingerprint`，让这条捷径是可见的。
+
+## 团队共用扫描服务
+
+引擎不必每人装一份。`scangateway` 把 semgrep 与 trivy 包成 HTTP 服务，排队执行并返回 SARIF：
+
+```bash
+curl -s -X POST http://<host>:28089/v1/scans \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"source":{"kind":"git","url":"https://github.com/org/repo.git"},"engines":["semgrep","trivy"]}'
+```
+
+接口、配置与安全边界见 [`docs/gateway.md`](docs/gateway.md)。
 
 ## 接入真实引擎
 
