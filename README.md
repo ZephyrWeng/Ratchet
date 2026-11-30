@@ -40,6 +40,22 @@ go run ./cmd/ratchet serve --http 127.0.0.1:8765
 go run ./cmd/ratchet resume <task_id>
 ```
 
+## MCP 官网
+
+官网包含实时接口目录、示例报告和客户端连接指南。从项目根目录启动 MCP 服务后，在另一个终端运行：
+
+```bash
+go run ./cmd/ratchet-site
+```
+
+打开 [本地预览](http://127.0.0.1:4173/)。页面加载和点击刷新时，官网服务通过 Go MCP SDK 向 `-mcp` 指定的服务握手并分页读取 `tools/list`。默认上游地址为 `http://127.0.0.1:8765/`。
+
+同机部署时，可用反向代理将网站请求转给官网，将同域的 `/mcp` 转给 Ratchet 的 HTTP 入口。例如，下列命令让官网通过本地回环访问服务，并在客户端命令中使用当前网站域名下的 `/mcp`。若对外服务使用独立域名，也可为 `-public-mcp` 指定完整 HTTPS 地址。
+
+```bash
+go run ./cmd/ratchet-site -mcp http://127.0.0.1:8765/ -public-mcp /mcp
+```
+
 ## 本地 Docker 联调
 
 一条命令集合在 `scripts/dev.sh`（`make <target>` 只是转发，所以没有 make 也能用）。
