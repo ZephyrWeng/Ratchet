@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0e0e">
+<meta name="description" content="Ratchet MCP 提供代码漏洞增量扫描、报告与沙箱修复工具。了解工具，查看示例报告，并连接你的 MCP 客户端。">
+<title>Ratchet MCP · 代码漏洞治理</title>
+<link rel="icon" href="./assets/mark.svg">
+<link rel="stylesheet" href="./styles.css">
+<script src="./site.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">跳至正文</a>
+<header class="masthead">
+ <div class="wrap header-in">
+ <a class="brand" href="#top" aria-label="Ratchet 首页"><span class="wheel" aria-hidden="true"></span><span>Ratchet</span></a>
+ <nav aria-label="主导航"><a href="#report">示例报告</a><a href="#tools">接口目录</a><a href="#connect" class="header-cta">连接指南</a></nav>
+ </div><div class="progress" aria-hidden="true"></div>
+</header>
+<main id="main">
+<section class="hero" aria-labelledby="hero-title">
+ <figure class="assembly"><img src="./assets/ratchet-stage.jpg" width="1672" height="941" alt="掠过银色棘轮齿面的光线与咬合处的橙色棘爪" fetchpriority="high"></figure>
+ <div class="hero-shade" aria-hidden="true"></div>
+ <div class="hero-content wrap">
+   <div class="hero-type"><div class="eyebrow hero-kicker"><i></i> MODEL CONTEXT PROTOCOL</div>
+    <h1 id="hero-title" lang="en">Ratchet<span>.</span></h1>
+    <p class="hero-subtitle">代码漏洞治理 MCP</p>
+    <p class="hero-description">从 Git 变更中定位新增漏洞，在你的 MCP 客户端里<br class="wide-break">完成扫描、审阅与修复。</p>
+    <div class="actions"><a class="button primary" href="#connect">连接 MCP</a><a class="text-link" href="#report">浏览示例报告</a></div>
+   </div>
+   <div class="hero-rail"><span class="protocol"><i aria-hidden="true"></i>Streamable HTTP</span><a href="#report" class="scroll-link">向下探索<span aria-hidden="true" class="scroll-glyph"></span></a></div>
+ </div>
+</section>
+<section class="report" id="report" aria-labelledby="report-title"><div class="wrap">
+ <header class="report-heading">
+  <h2 id="report-title">示例报告</h2>
+  <a class="report-download" href="./assets/demo-java-scan-report.json" download="demo-java-scan-report.json"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>下载示例报告 <small>JSON</small></a>
+ </header>
+ <div class="report-sheet" hidden>
+  <div class="report-top"><strong>demo-java <span>/</span> <small>c2d43fa</small></strong><span class="report-engine">mock 演示引擎</span></div>
+  <div class="report-stats"><div><b id="report-new"></b><span>新增漏洞</span></div><div><b id="report-selected"></b><span>纳入扫描的文件</span></div><div><b id="report-skipped"></b><span>跳过的文件</span></div></div>
+  <div class="filters" role="group" aria-label="按风险等级筛选"><button data-severity="all" aria-pressed="true">全部</button><button data-severity="high" aria-pressed="false">高危</button><button data-severity="medium" aria-pressed="false">中危</button><span role="status" id="match-count"></span></div>
+  <div id="report-findings"></div>
+ </div>
+ <p id="report-error" role="status" hidden>报告预览暂不可用。</p>
+ <template id="report-finding">
+  <details class="finding"><summary><span class="severity"></span><strong></strong><code></code><span class="plus" aria-hidden="true"></span></summary><div class="evidence"><p><code class="finding-path"></code></p><pre><code></code></pre><code class="finding-rule"></code></div></details>
+ </template>
+ </div></section>
+<section class="tools-shell" id="tools" aria-labelledby="tools-title"><div class="tools wrap">
+ <header class="directory-head">
+  <h2 id="tools-title">接口目录 <span id="tool-count" hidden></span></h2>
+  <div class="catalog-meta"><span id="catalog-status" role="status">正在读取 MCP…</span><button id="reload-tools" type="button" aria-label="刷新接口目录" title="刷新接口目录" disabled><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg></button></div>
+ </header>
+ <div class="tool-list"></div>
+ <template id="tool-row">
+  <details class="tool-entry" name="interface">
+   <summary><code class="method"></code><span class="arity"></span><span class="plus" aria-hidden="true"></span></summary>
+   <div class="tool-detail"><p class="tool-description"></p><dl class="fields"></dl>
+    <details class="raw-schema"><summary>JSON Schema</summary><pre><code></code></pre></details>
+   </div>
+  </details>
+ </template>
+ </div>
+</section>
+<section id="connect" class="connect wrap" aria-labelledby="connect-title">
+ <header class="connect-head">
+  <h2 id="connect-title">连接 MCP</h2>
+  <div class="endpoint-block"><span class="endpoint-label">MCP 地址</span>
+   <div class="endpoint-row"><code id="mcp-endpoint">正在读取…</code><button type="button" class="copy-icon" disabled data-copy="mcp-endpoint" aria-label="复制 MCP 地址" title="复制 MCP 地址"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="copy-shape"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></g><path class="check-shape" d="m5 12 4.5 4.5L19 7"/></svg></button></div>
+  </div>
+ </header>
+ <div class="connection-panel">
+  <div class="client-options" role="group" aria-label="选择 Agent 客户端">
+   <button type="button" data-command="codex mcp add ratchet --url" aria-pressed="true"><img src="./assets/clients/codex.svg" width="40" height="40" alt=""><span>Codex</span></button>
+   <button type="button" data-command="claude mcp add --transport http --scope user ratchet" aria-pressed="false"><img src="./assets/clients/claudecode.svg" width="40" height="40" alt=""><span>Claude Code</span></button>
+   <button type="button" data-command="gemini mcp add --transport http --scope user ratchet" aria-pressed="false"><img src="./assets/clients/geminicli.svg" width="40" height="40" alt=""><span>Gemini CLI</span></button>
+   <button type="button" data-command="qoder mcp add -t http -s user ratchet" aria-pressed="false"><img src="./assets/clients/qoder.svg" width="20" height="20" alt=""><span>Qoder</span></button>
+   <button type="button" data-format="workbuddy" aria-pressed="false"><img src="./assets/clients/workbuddy.svg" width="20" height="20" alt=""><span>WorkBuddy</span></button>
+   <button type="button" data-command="codebuddy mcp add --scope user --transport http ratchet" aria-pressed="false"><img src="./assets/clients/codebuddy.svg" width="20" height="20" alt=""><span>CodeBuddy</span></button>
+  </div>
+  <a id="config-location" href="https://docs.ardot.tencent.com/ardot-mcp/ide-integration.html" hidden>自定义连接器 · mcp.json</a>
+  <div class="command-line"><pre><code id="connect-command" aria-live="polite"></code></pre>
+   <button type="button" class="copy-icon" disabled data-copy="connect-command" aria-label="复制命令" title="复制命令"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="copy-shape"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></g><path class="check-shape" d="m5 12 4.5 4.5L19 7"/></svg></button></div>
+  <span id="feedback" role="status"></span>
+ </div>
+</section>
+</main>
+<footer><div class="wrap foot"><a class="brand" href="#top" aria-label="Ratchet 首页"><span class="wheel" aria-hidden="true"></span><span>Ratchet</span></a><a href="#top">回到顶部 ↑</a></div></footer>
+</body></html>

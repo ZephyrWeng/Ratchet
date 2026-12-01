@@ -1,0 +1,75 @@
+{
+  "coverage": {
+    "engines_failed": null,
+    "engines_ok": [
+      "mock"
+    ],
+    "engines_requested": [
+      "mock"
+    ],
+    "files_selected": 2,
+    "files_skipped": 1,
+    "files_with_findings": 2,
+    "identity_weak": 0
+  },
+  "items": [
+    {
+      "content_fp": "ff3823d1dab16a7d",
+      "cwe": "CWE-89",
+      "identity_quality": "strong",
+      "path": "src/main/java/demo/UserService.java",
+      "rule_family": "CWE-89",
+      "severity": "high",
+      "sink": "ResultSet rs = st.executeQuery(\"select * from users where name = '\" + name + \"'\");",
+      "sources": [
+        {
+          "engine": "mock",
+          "engine_rule_id": "java.demo.sql-injection",
+          "engine_severity": "high",
+          "line": 14,
+          "raw_ref": "mock:mock"
+        }
+      ],
+      "start_line": 14,
+      "status": "new",
+      "symbol": "demo.UserService#findByName(String)",
+      "vuln_id": "8cefabc11a0ab38f"
+    },
+    {
+      "content_fp": "edfaaaf5891dc852",
+      "cwe": "CWE-798",
+      "identity_quality": "strong",
+      "path": "src/main/java/demo/UserController.java",
+      "rule_family": "CWE-798",
+      "severity": "medium",
+      "sink": "String pwd = \"admin123\";",
+      "sources": [
+        {
+          "engine": "mock",
+          "engine_rule_id": "java.demo.hardcoded-password",
+          "engine_severity": "medium",
+          "line": 9,
+          "raw_ref": "mock:mock"
+        }
+      ],
+      "start_line": 9,
+      "status": "new",
+      "symbol": "demo.UserController#find(HttpServletRequest)",
+      "vuln_id": "1a025ae159a48277"
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "state": "completed",
+  "success": true,
+  "summary": {
+    "changed": 0,
+    "existing": 0,
+    "fixed": 0,
+    "new": 2,
+    "reopened": 0,
+    "total": 2
+  },
+  "task_id": "scan_11db94ea93b4",
+  "total": 2
+}
