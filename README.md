@@ -18,6 +18,7 @@
 | [`docs/architecture.md`](docs/architecture.md) | 架构说明：分层与依赖方向、包职责、核心契约、数据模型、状态机、安全边界 |
 | [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md) | 交付内容与验收标准（A–F 六组，A/B 为必备项） |
 | [`docs/gateway.md`](docs/gateway.md) | 团队扫描服务：HTTP API、鉴权、部署与运维 |
+| [`docs/mcp-access.md`](docs/mcp-access.md) | 组员接入：在自己的 agent 里连上 Ratchet MCP |
 | [`deploy/README.md`](deploy/README.md) | 本地 Docker 联调：拉起 PostgreSQL、跑真实引擎、排错 |
 | [`docs/design/`](docs/design/) | 早期设计稿（含尚未实现的部分），与代码的差异见架构文档第 9 节 |
 

@@ -142,6 +142,8 @@ curl -s -X POST http://127.0.0.1:18090/ -H 'Content-Type: application/json' \
 }
 ```
 
+客户端接入步骤（含排错对照）见 [`mcp-access.md`](mcp-access.md)。
+
 `--http` 绑非回环地址时**强制要求 `--token`**（或 `RATCHET_MCP_TOKEN`），没有令牌会拒绝启动——一个能驱动 `fix_vulnerability` 的端点不该裸奔。令牌比对是常量时间的，且必须带 `Bearer ` 前缀。
 
 三个刻意的选择：
