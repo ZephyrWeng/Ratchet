@@ -106,6 +106,37 @@ systemctl restart scangateway
 
 漏洞库更新（建议每周）：在服务器上 `trivy fs --download-db-only`，`TRIVY_DB_REPOSITORY` 已在 `/etc/profile.d/ratchet-scan.sh` 指向国内镜像。更新期间不要重启服务，trivy 会自己读到新库。
 
+## 服务器上的 Ratchet
+
+扫描服务旁边还跑着一个 Ratchet 常驻实例，供服务器侧任务与 MCP 客户端使用。
+
+| 项 | 位置 |
+| --- | --- |
+| 二进制 | `/usr/local/bin/ratchet` |
+| 引擎配置 | `/etc/ratchet/engines.json`（remote 指向 `127.0.0.1:28089`） |
+| 令牌 | `/etc/ratchet.env`（600，`RATCHET_SCAN_TOKEN`） |
+| 数据 | `/var/lib/ratchet`（`tasks/`、`baselines/`） |
+| 仓库根 | `/srv/repos` |
+| 单元 | `ratchet.service`，监听 `127.0.0.1:18090` |
+
+```bash
+systemctl status ratchet
+journalctl -u ratchet -f
+curl -s -X POST http://127.0.0.1:18090/ -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}'
+```
+
+两个刻意的选择：
+
+- **用 remote 引擎，不用本机 external**。`external` 会把 SARIF 临时写进**被扫描的仓库目录**，服务账户因此需要对仓库有写权限，而且失败时还可能留下残留文件。走网关则完全在 `/var/lib/scangateway` 里完成。
+- **只绑 127.0.0.1**。Ratchet 的 MCP 层还没有鉴权（设计稿里的 mTLS / token 未实现），绑公网等于把扫描与修复能力开放给任何人。团队访问走隧道：
+
+```bash
+ssh -L 18090:127.0.0.1:18090 ratchet
+# 然后本地连 http://127.0.0.1:18090
+```
+
 ## 安全边界
 
 - **token 是唯一门槛**，服务直接暴露在公网 28089。务必在阿里云安全组把来源限定到团队出口 IP；不要 `0.0.0.0/0`。
