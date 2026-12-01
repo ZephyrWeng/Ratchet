@@ -117,7 +117,8 @@ systemctl restart scangateway
 | 令牌 | `/etc/ratchet.env`（600，`RATCHET_SCAN_TOKEN`） |
 | 数据 | `/var/lib/ratchet`（`tasks/`、`baselines/`） |
 | 仓库根 | `/srv/repos` |
-| 单元 | `ratchet.service`，监听 `127.0.0.1:18090` |
+| 单元 | `ratchet.service`，监听 `0.0.0.0:18090`（需令牌） |
+| MCP 令牌 | `/etc/ratchet.env` 的 `RATCHET_MCP_TOKEN`，与扫描服务的 `SCAN_TOKEN` 相互独立 |
 
 ```bash
 systemctl status ratchet
@@ -127,15 +128,28 @@ curl -s -X POST http://127.0.0.1:18090/ -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}'
 ```
 
-两个刻意的选择：
+团队接入（不需要登录服务器）：
+
+```json
+{
+  "mcpServers": {
+    "ratchet": {
+      "type": "http",
+      "url": "http://<scan-host>:18090",
+      "headers": { "Authorization": "Bearer <RATCHET_MCP_TOKEN>" }
+    }
+  }
+}
+```
+
+`--http` 绑非回环地址时**强制要求 `--token`**（或 `RATCHET_MCP_TOKEN`），没有令牌会拒绝启动——一个能驱动 `fix_vulnerability` 的端点不该裸奔。令牌比对是常量时间的，且必须带 `Bearer ` 前缀。
+
+三个刻意的选择：
 
 - **用 remote 引擎，不用本机 external**。`external` 会把 SARIF 临时写进**被扫描的仓库目录**，服务账户因此需要对仓库有写权限，而且失败时还可能留下残留文件。走网关则完全在 `/var/lib/scangateway` 里完成。
-- **只绑 127.0.0.1**。Ratchet 的 MCP 层还没有鉴权（设计稿里的 mTLS / token 未实现），绑公网等于把扫描与修复能力开放给任何人。团队访问走隧道：
-
-```bash
-ssh -L 18090:127.0.0.1:18090 ratchet
-# 然后本地连 http://127.0.0.1:18090
-```
+- **鉴权是硬门槛，不是可选项**。`--http` 指向非回环地址而没有令牌时进程直接退出；带了令牌但请求没带 `Authorization: Bearer` 的，一律 401。
+- **令牌与扫描服务分开**。`RATCHET_MCP_TOKEN` 管 MCP 端点，`SCAN_TOKEN` 管扫描网关，泄露一个不会连坐另一个。
+- **安全组仍然要限来源 IP**。令牌是最后一道，不是第一道；运维端口对全网开放只会招来扫描器和暴力尝试。
 
 ## 安全边界
 

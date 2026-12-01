@@ -6,10 +6,12 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -312,6 +314,7 @@ func cmdServe(args []string) int {
 	dataDir := fs.String("data", "", "data directory (default ~/.ratchet)")
 	repoRoot := fs.String("repo-root", "", "directory that relative repo_url values resolve against")
 	httpAddr := fs.String("http", "", "listen address for Streamable HTTP, e.g. 127.0.0.1:8765")
+	token := fs.String("token", os.Getenv("RATCHET_MCP_TOKEN"), "bearer token required by --http; empty leaves the endpoint open")
 	configPath := fs.String("config", "", "engines/config file (JSON); empty uses built-in defaults")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -353,7 +356,16 @@ func cmdServe(args []string) int {
 	}
 
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
-	srv := &http.Server{Addr: *httpAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	// An HTTP endpoint without a token can drive fix_vulnerability on the host,
+	// so refuse to expose one on anything but loopback.
+	var httpHandler http.Handler = handler
+	if *token != "" {
+		httpHandler = requireToken(*token, handler)
+	} else if !isLoopback(*httpAddr) {
+		fmt.Fprintf(os.Stderr, "error: refusing to listen on %s without --token (set RATCHET_MCP_TOKEN)\n", *httpAddr)
+		return 1
+	}
+	srv := &http.Server{Addr: *httpAddr, Handler: httpHandler, ReadHeaderTimeout: 10 * time.Second}
 
 	go func() {
 		<-ctx.Done()
@@ -577,4 +589,32 @@ func splitList(s string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// requireToken is the only gate in front of the MCP handler. The comparison is
+// constant time: a plain == would leak the token prefix through response timing.
+func requireToken(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Require the scheme: a bare token in the header is a client bug we would
+		// rather surface than silently accept.
+		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="ratchet"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
