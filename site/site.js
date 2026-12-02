@@ -47,6 +47,7 @@ new ResizeObserver(scheduleScroll).observe(document.body);
 updateScroll();
 
 let address = "";
+let bearerAuth = false;
 const endpoint = document.querySelector("#mcp-endpoint");
 const command = document.querySelector("#connect-command");
 const copyCommand = document.querySelector('[data-copy="connect-command"]');
@@ -59,11 +60,22 @@ function selectClient(client) {
   }
   const isConfig = client.dataset.format === "workbuddy";
   let snippet = "";
-  if (address) {
-    snippet = isConfig
-      ? JSON.stringify({ mcpServers: { ratchet: { type: "http", url: address } } }, null, 2)
-      : client.dataset.command + " '" + address.replaceAll("'", "%27") + "'";
+  if (address && isConfig) {
+    const config = { type: "streamableHttp", url: address };
+    if (bearerAuth) config.headers = { Authorization: "Bearer <你的 MCP 令牌>" };
+    snippet = JSON.stringify({ mcpServers: { ratchet: config } }, null, 2);
+  } else if (address) {
+    snippet = client.dataset.command + " '" + address.replaceAll("'", "%27") + "'";
+    if (bearerAuth) {
+      const option = client.dataset.authOption || "--header";
+      snippet += option === "--bearer-token-env-var"
+        ? " --bearer-token-env-var RATCHET_MCP_TOKEN"
+        : " " + option + ' "Authorization: Bearer ${RATCHET_MCP_TOKEN:?请先设置令牌}"';
+    }
   }
+  const hint = document.querySelector("#auth-hint");
+  hint.hidden = !bearerAuth;
+  hint.textContent = isConfig ? "将占位符替换为你的 MCP 令牌。" : "先在客户端所在机器设置环境变量 RATCHET_MCP_TOKEN。";
   command.textContent = snippet;
   document.querySelector("#config-location").hidden = !isConfig;
   copyCommand.title = isConfig ? "复制配置" : "复制命令";
@@ -87,7 +99,18 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     button.classList.remove("copied");
     feedback.classList.remove("copy-error");
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        // The public HTTP site lacks the secure-context clipboard API.
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+        selection.removeAllRanges();
+      }
       if (source.textContent !== value) return;
       button.classList.add("copied");
       resetTimer = setTimeout(() => button.classList.remove("copied"), 1400);
@@ -207,7 +230,9 @@ async function loadTools(event) {
     const catalog = await response.json();
     // An absolute path resolves against the public website origin behind a reverse proxy.
     if (!catalog.endpoint) throw new Error("Missing MCP endpoint");
-    address = new URL(catalog.endpoint, location.href).href;
+    const url = new URL(catalog.endpoint, location.href);
+    address = catalog.endpoint === url.origin ? url.origin : url.href;
+    bearerAuth = catalog.bearerAuth === true;
     endpoint.textContent = address;
     for (const button of document.querySelectorAll("[data-copy]")) button.disabled = false;
     selectClient(document.querySelector('.client-options [aria-pressed="true"]'));

@@ -171,6 +171,7 @@ details[open] > summary .plus::after { transform: none; }
 .copy-icon.copied .check-shape { display: block; }
 #feedback:not(.copy-error) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .copy-error { display: block; font-size: .85rem; margin-top: .5rem; }
+#auth-hint { font-size: .85rem; color: var(--muted); margin-top: .5rem; }
 footer { background: #141615; color: #f3f4eb; }
 .foot { padding-block: 2rem; }
 .foot > a:last-child { font-size: .85rem; }

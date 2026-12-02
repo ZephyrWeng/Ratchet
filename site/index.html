@@ -73,16 +73,17 @@
  </header>
  <div class="connection-panel">
   <div class="client-options" role="group" aria-label="选择 Agent 客户端">
-   <button type="button" data-command="codex mcp add ratchet --url" aria-pressed="true"><img src="./assets/clients/codex.svg" width="40" height="40" alt=""><span>Codex</span></button>
+   <button type="button" data-command="codex mcp add ratchet --url" data-auth-option="--bearer-token-env-var" aria-pressed="true"><img src="./assets/clients/codex.svg" width="40" height="40" alt=""><span>Codex</span></button>
    <button type="button" data-command="claude mcp add --transport http --scope user ratchet" aria-pressed="false"><img src="./assets/clients/claudecode.svg" width="40" height="40" alt=""><span>Claude Code</span></button>
    <button type="button" data-command="gemini mcp add --transport http --scope user ratchet" aria-pressed="false"><img src="./assets/clients/geminicli.svg" width="40" height="40" alt=""><span>Gemini CLI</span></button>
-   <button type="button" data-command="qoder mcp add -t http -s user ratchet" aria-pressed="false"><img src="./assets/clients/qoder.svg" width="20" height="20" alt=""><span>Qoder</span></button>
+   <button type="button" data-command="qoder mcp add -t http -s user ratchet" data-auth-option="-H" aria-pressed="false"><img src="./assets/clients/qoder.svg" width="20" height="20" alt=""><span>Qoder</span></button>
    <button type="button" data-format="workbuddy" aria-pressed="false"><img src="./assets/clients/workbuddy.svg" width="20" height="20" alt=""><span>WorkBuddy</span></button>
    <button type="button" data-command="codebuddy mcp add --scope user --transport http ratchet" aria-pressed="false"><img src="./assets/clients/codebuddy.svg" width="20" height="20" alt=""><span>CodeBuddy</span></button>
   </div>
   <a id="config-location" href="https://docs.ardot.tencent.com/ardot-mcp/ide-integration.html" hidden>自定义连接器 · mcp.json</a>
   <div class="command-line"><pre><code id="connect-command" aria-live="polite"></code></pre>
    <button type="button" class="copy-icon" disabled data-copy="connect-command" aria-label="复制命令" title="复制命令"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="copy-shape"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></g><path class="check-shape" d="m5 12 4.5 4.5L19 7"/></svg></button></div>
+  <p id="auth-hint" hidden></p>
   <span id="feedback" role="status"></span>
  </div>
 </section>
