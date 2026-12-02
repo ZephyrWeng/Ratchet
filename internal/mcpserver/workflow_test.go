@@ -52,11 +52,23 @@ func newWorkflowHarness(t *testing.T, engines ...engine.Adapter) *harness {
 
 	mgr := task.NewManager(store, 16)
 	mgr.Register(task.TypeScan, func(ctx context.Context, tk *task.Task) error {
-		return scan.Run(ctx, tk, scan.Deps{
-			Git: scope.ExecGit{}, Registry: reg, Store: store, Save: store.Save,
-			Extensions: []string{".java"},
-		})
+		return runScan(ctx, tk, reg, store)
 	})
+
+	return serveHarness(t, store, reg, mgr)
+}
+
+func runScan(ctx context.Context, tk *task.Task, reg *engine.Registry, store *task.FileStore) error {
+	return scan.Run(ctx, tk, scan.Deps{
+		Git: scope.ExecGit{}, Registry: reg, Store: store, Save: store.Save,
+		Extensions: []string{".java"},
+	})
+}
+
+// serveHarness wires the manager behind a real MCP session over an in-memory
+// transport, so tests call the same tools a platform would.
+func serveHarness(t *testing.T, store task.Store, reg *engine.Registry, mgr *task.Manager) *harness {
+	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -80,7 +92,7 @@ func newWorkflowHarness(t *testing.T, engines ...engine.Adapter) *harness {
 
 func isTerminal(state string) bool {
 	switch state {
-	case "completed", "partial", "failed", "skipped", "cancelled":
+	case "completed", "partial", "failed", "skipped", "cancelled", "need_human":
 		return true
 	}
 	return false
