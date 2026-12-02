@@ -1,0 +1,17 @@
+<!--
+  放在扫描用户的 ~/.m2/settings.xml（服务器上是 /var/lib/scangateway/.m2/settings.xml）。
+
+  为什么需要：trivy 解析 pom.xml 时要拉父 POM。用 <parent> 的项目（Spring Boot 全家桶）
+  会直接访问 repo.maven.apache.org，而机房 IP 经常被 Maven Central 限流甚至拉黑，
+  表现为 "The repository blocks all subsequent requests from this IP until the block clears"。
+  指到国内镜像后不再依赖 Maven Central 的容忍度。
+-->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>aliyun</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://maven.aliyun.com/repository/public</url>
+    </mirror>
+  </mirrors>
+</settings>

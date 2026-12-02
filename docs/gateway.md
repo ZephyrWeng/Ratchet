@@ -106,6 +106,25 @@ systemctl restart scangateway
 
 漏洞库更新（建议每周）：在服务器上 `trivy fs --download-db-only`，`TRIVY_DB_REPOSITORY` 已在 `/etc/profile.d/ratchet-scan.sh` 指向国内镜像。更新期间不要重启服务，trivy 会自己读到新库。
 
+## Maven 依赖解析（SCA 的前提）
+
+trivy 扫 Java 项目时要解析 `pom.xml`，用到 `<parent>` 的项目会去拉父 POM。机房 IP 访问 Maven Central 经常被限流：
+
+```
+trivy failed (exit 1): ... Retry-After: 1778.
+The repository blocks all subsequent requests from this IP until the block clears.
+```
+
+结果就是这个项目的 SCA 永远失败，而 SAST 正常——很容易误判成"这个仓库没依赖漏洞"。
+
+修复是把镜像写进扫描用户的 Maven 配置（模板见 `deploy/maven-settings.xml`）：
+
+```bash
+sudo -u scan bash -c 'mkdir -p ~/.m2 && cp /path/to/maven-settings.xml ~/.m2/settings.xml'
+```
+
+验证方法：拿一个已知有漏洞的项目对照。`/opt/demo-java`（log4j 2.14.1）应报 11 条；若为 0，说明解析链路没通。
+
 ## 服务器上的 Ratchet
 
 扫描服务旁边还跑着一个 Ratchet 常驻实例，供服务器侧任务与 MCP 客户端使用。
