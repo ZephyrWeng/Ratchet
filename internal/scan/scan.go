@@ -151,6 +151,14 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		t.Log("warn", "aggregating", "load baseline: "+err.Error())
 	}
 	bres, stamped := baseline.Apply(prev, findings)
+	// A missing engine is not evidence of a fix. When coverage is incomplete,
+	// findings only that engine used to report are still open — they simply were
+	// not looked at this run — so they must not surface as "fixed".
+	if !cov.Complete() {
+		for i := range bres.Fixed {
+			bres.Fixed[i].Status = vuln.StatusExisting
+		}
+	}
 	next := baseline.Merge(stamped, bres.Fixed)
 
 	cov.FilesWithFindings = countFiles(stamped)
@@ -164,9 +172,19 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 			t.Fail(task.CodeInternal, err.Error())
 			return save(t)
 		}
+		// Only a complete observation may become the baseline. Saving a partial
+		// one makes the missing engine's findings vanish, and they come back as
+		// "new" the moment that engine recovers — a false alarm that looks like
+		// 89 fresh vulnerabilities rather than one outage.
+		if err := d.Store.SaveBaseline(t.RepoDir, next); err != nil {
+			t.Log("warn", "aggregating", "save baseline: "+err.Error())
+		}
 	} else if len(cov.EnginesOK) == 0 {
 		// Nothing ran. "partial" would imply some results exist, and a platform
-		// reading that would think the repository had been checked.
+		// reading that would think the repository had been checked. Findings are
+		// cleared too: they would only be baseline history carried forward, and a
+		// failed task that still lists findings invites exactly the wrong reading.
+		t.Findings = nil
 		code := task.CodeEngineUnavail
 		msg := "every engine failed; nothing was scanned"
 		if len(cov.EnginesFailed) > 0 && cov.EnginesFailed[0].Code != "" {
@@ -188,11 +206,11 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		len(bres.New), len(bres.Existing), len(bres.Reopened), len(bres.Fixed), len(bres.Changed),
 		len(cov.EnginesOK), len(cov.EnginesFailed)))
 
-	// The next run compares against this one. Saving a partial baseline is a
-	// deliberate trade: it keeps incremental diffs useful while the failure is
-	// still visible in the task record.
-	if err := d.Store.SaveBaseline(t.RepoDir, next); err != nil {
-		t.Log("warn", "aggregating", "save baseline: "+err.Error())
+	if !cov.Complete() {
+		// Incomplete: findings are still reported (they are real), but the
+		// baseline stays where it was so the next complete scan diffs against
+		// reality rather than against a hole.
+		t.Log("warn", "aggregating", "coverage incomplete; baseline not advanced")
 	}
 	return save(t)
 }

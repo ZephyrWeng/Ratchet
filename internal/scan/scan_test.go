@@ -96,6 +96,9 @@ func TestOnlyFailingEnginesFailsTheTask(t *testing.T) {
 	if tk.ErrorCode != task.CodeEngineUnavail {
 		t.Errorf("error code = %s", tk.ErrorCode)
 	}
+	if len(tk.Findings) != 0 {
+		t.Errorf("failed task still lists %d finding(s)", len(tk.Findings))
+	}
 	if tk.Coverage == nil || len(tk.Coverage.EnginesFailed) != 1 {
 		t.Fatalf("failed engine must be recorded: %+v", tk.Coverage)
 	}

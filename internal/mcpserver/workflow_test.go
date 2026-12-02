@@ -341,3 +341,72 @@ func TestWorkflowErrorCodesAreStable(t *testing.T) {
 		t.Errorf("unknown vulnerability: %+v", noVuln.Error)
 	}
 }
+
+func TestWorkflowPartialScanDoesNotAdvanceBaseline(t *testing.T) {
+	repo := makeRepo(t)
+	alpha := &mock.Engine{ID: "alpha", Findings: []vuln.Raw{
+		raw("alpha", "CWE-89", "src/main/java/demo/A.java", "A.f", vuln.SeverityHigh, 3),
+		raw("alpha", "CWE-78", "src/main/java/demo/B.java", "B.f", vuln.SeverityHigh, 4),
+	}}
+	beta := &mock.Engine{ID: "beta", Findings: []vuln.Raw{
+		raw("beta", "CWE-79", "src/main/java/demo/C.java", "C.f", vuln.SeverityLow, 5),
+	}}
+	h := newWorkflowHarness(t, alpha, beta)
+
+	first := h.scanAndWait(t, repo, []string{"alpha"})
+	if got := h.report(t, first.TaskID, nil).Total; got != 2 {
+		t.Fatalf("first scan total = %d, want 2", got)
+	}
+
+	// beta is unreachable: the run is incomplete and must not become the baseline.
+	beta.FailWith = errEngineDown
+	second := h.scanAndWait(t, repo, []string{"alpha", "beta"})
+	if second.State != "partial" {
+		t.Fatalf("state = %s, want partial", second.State)
+	}
+
+	// beta recovers with an additional finding. Everything alpha reported before
+	// must stay "existing": an outage is not two dozen new vulnerabilities.
+	beta.FailWith = nil
+	third := h.scanAndWait(t, repo, []string{"alpha", "beta"})
+	rep := h.report(t, third.TaskID, nil)
+
+	newCount := 0
+	for _, f := range rep.Items {
+		if f.Status == "new" {
+			newCount++
+		}
+	}
+	if newCount != 1 {
+		t.Fatalf("new = %d, want only beta's genuinely new finding; a partial scan leaked into the baseline", newCount)
+	}
+}
+
+func TestWorkflowMissingEngineIsNotEvidenceOfAFix(t *testing.T) {
+	repo := makeRepo(t)
+	alpha := &mock.Engine{ID: "alpha", Findings: []vuln.Raw{
+		raw("alpha", "CWE-89", "src/main/java/demo/A.java", "A.f", vuln.SeverityHigh, 3),
+	}}
+	beta := &mock.Engine{ID: "beta", Findings: []vuln.Raw{
+		raw("beta", "CWE-79", "src/main/java/demo/C.java", "C.f", vuln.SeverityLow, 5),
+	}}
+	h := newWorkflowHarness(t, alpha, beta)
+
+	first := h.scanAndWait(t, repo, []string{"alpha", "beta"})
+	if got := h.report(t, first.TaskID, nil).Total; got != 2 {
+		t.Fatalf("first total = %d", got)
+	}
+
+	beta.FailWith = errEngineDown
+	second := h.scanAndWait(t, repo, []string{"alpha", "beta"})
+	if second.State != "partial" {
+		t.Fatalf("state = %s", second.State)
+	}
+
+	rep := h.report(t, second.TaskID, nil)
+	for _, f := range rep.Items {
+		if f.Status == "fixed" {
+			t.Fatalf("%s (%s) was reported fixed, but its engine never ran", f.Path, f.CWE)
+		}
+	}
+}
