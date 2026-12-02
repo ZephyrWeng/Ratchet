@@ -164,6 +164,17 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 			t.Fail(task.CodeInternal, err.Error())
 			return save(t)
 		}
+	} else if len(cov.EnginesOK) == 0 {
+		// Nothing ran. "partial" would imply some results exist, and a platform
+		// reading that would think the repository had been checked.
+		code := task.CodeEngineUnavail
+		msg := "every engine failed; nothing was scanned"
+		if len(cov.EnginesFailed) > 0 && cov.EnginesFailed[0].Code != "" {
+			code = task.ErrorCode(cov.EnginesFailed[0].Code)
+			msg = "every engine failed: " + cov.EnginesFailed[0].Reason
+		}
+		t.Fail(code, msg)
+		return save(t)
 	} else {
 		// Partial is explicit: findings may exist, but the list is known to be
 		// incomplete and the platform must not treat it as a clean bill.

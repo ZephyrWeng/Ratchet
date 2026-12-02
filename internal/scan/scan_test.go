@@ -80,7 +80,7 @@ func TestSuccessfulScanCompletes(t *testing.T) {
 	}
 }
 
-func TestFailingEngineMakesTheScanPartial(t *testing.T) {
+func TestOnlyFailingEnginesFailsTheTask(t *testing.T) {
 	broken := &mock.Engine{ID: "broken", FailWith: errors.New("engine down")}
 	tk, deps := newPlan(t, "src/A.java\x00", broken)
 
@@ -88,28 +88,56 @@ func TestFailingEngineMakesTheScanPartial(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	// The run does not fail: an unreachable engine is an incomplete answer, not
-	// an internal error. But it must never look complete.
-	if tk.State != task.StatePartial {
-		t.Fatalf("state = %s, want partial", tk.State)
+	// Nothing was scanned, so "partial" would overstate the result: a caller
+	// seeing partial assumes some engines produced findings.
+	if tk.State != task.StateFailed {
+		t.Fatalf("state = %s, want failed", tk.State)
+	}
+	if tk.ErrorCode != task.CodeEngineUnavail {
+		t.Errorf("error code = %s", tk.ErrorCode)
 	}
 	if tk.Coverage == nil || len(tk.Coverage.EnginesFailed) != 1 {
 		t.Fatalf("failed engine must be recorded: %+v", tk.Coverage)
 	}
-	if tk.Coverage.EnginesFailed[0].Code != string(task.CodeEngineUnavail) {
-		t.Errorf("unexpected code: %+v", tk.Coverage.EnginesFailed[0])
+}
+
+func TestOneFailingEngineAmongHealthyOnesIsPartial(t *testing.T) {
+	ok := &mock.Engine{ID: "ok", Findings: []vuln.Raw{{
+		Engine: "ok", RuleID: "r", CWE: "CWE-89", Severity: vuln.SeverityHigh,
+		Path: "src/A.java", Symbol: "A.f", Line: 3,
+	}}}
+	broken := &mock.Engine{ID: "broken", FailWith: errors.New("engine down")}
+	tk, deps := newPlan(t, "src/A.java\x00", ok, broken)
+
+	if err := Run(context.Background(), tk, deps); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	// Half an answer is still worth having, but it must not look complete.
+	if tk.State != task.StatePartial {
+		t.Fatalf("state = %s, want partial", tk.State)
+	}
+	if len(tk.Findings) != 1 {
+		t.Errorf("healthy engine's finding was dropped: %d", len(tk.Findings))
+	}
+	if len(tk.Coverage.EnginesFailed) != 1 {
+		t.Errorf("failed engine not recorded: %+v", tk.Coverage)
 	}
 }
 
-func TestUnregisteredEngineIsPartialNotSilent(t *testing.T) {
+func TestUnregisteredEngineIsNotSilent(t *testing.T) {
 	tk, deps := newPlan(t, "src/A.java\x00")
 	tk.Engines = []string{"ghost"}
 
 	if err := Run(context.Background(), tk, deps); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if tk.State != task.StatePartial {
-		t.Fatalf("state = %s, want partial", tk.State)
+	// A typo in the engine name scans nothing; the task must say so loudly.
+	if tk.State != task.StateFailed {
+		t.Fatalf("state = %s, want failed", tk.State)
+	}
+	if tk.ErrorCode != task.CodeEngineUnavail {
+		t.Errorf("error code = %s", tk.ErrorCode)
 	}
 	if len(tk.Coverage.EnginesFailed) != 1 || tk.Coverage.EnginesFailed[0].Reason == "" {
 		t.Fatalf("missing reason for a ghost engine: %+v", tk.Coverage)
