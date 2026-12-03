@@ -63,7 +63,10 @@ Rules for the diff:
 - never touch pom.xml, build.gradle or any dependency file
 - change at most 5 files and 200 lines
 - make the smallest change that removes the vulnerability
-- do not rename public methods or change behaviour beyond the fix`
+- do not rename public methods or change behaviour beyond the fix
+- the diff may touch other existing .java or .kt files when the fix genuinely
+  requires it (a changed signature must keep its call sites compiling), but
+  never add new files`
 
 func (p *Planner) Plan(ctx context.Context, req fix.PlanRequest) (fix.Patch, error) {
 	if p.BaseURL == "" || p.Model == "" {
@@ -129,6 +132,17 @@ func buildUserPrompt(req fix.PlanRequest) string {
 	b.WriteString("  sink: " + req.Finding.Sink + "\n\n")
 
 	b.WriteString("File content\n" + req.FileContent + "\n\n")
+
+	if len(req.Context) > 0 {
+		b.WriteString("Related files\n")
+		for _, c := range req.Context {
+			b.WriteString(fmt.Sprintf("--- %s (%s)\n%s\n\n", c.Path, c.Reason, c.Content))
+		}
+	}
+
+	if req.PrevDiff != "" {
+		b.WriteString("Your previous patch, which did not work\n" + req.PrevDiff + "\n\n")
+	}
 
 	if req.PrevLog != "" {
 		b.WriteString("Previous attempt failed with\n" + req.PrevLog + "\n\n")

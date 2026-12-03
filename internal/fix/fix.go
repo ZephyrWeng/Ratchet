@@ -27,9 +27,14 @@ const (
 )
 
 type PlanRequest struct {
-	Finding       vuln.Finding
-	FileContent   string
-	PrevLog       string
+	Finding     vuln.Finding
+	FileContent string
+	// Context is the surrounding code the target alone does not reveal.
+	Context []ContextFile
+	PrevLog string
+	// PrevDiff is the patch that failed last round, shown back to the planner so
+	// it can correct its own mistake instead of repeating it.
+	PrevDiff      string
 	Iteration     int
 	MaxIterations int
 }
@@ -118,6 +123,11 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		return save(t)
 	}
 
+	related := CollectContext(session.Dir, target.Path, target.Symbol, 0)
+	if len(related) > 0 {
+		t.Log("info", "preparing", fmt.Sprintf("context: %d related file(s)", len(related)))
+	}
+
 	maxIter := t.MaxIterations
 	if maxIter <= 0 {
 		maxIter = 3
@@ -156,8 +166,8 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		}
 
 		patch, err := d.Planner.Plan(ctx, PlanRequest{
-			Finding: target, FileContent: string(content),
-			PrevLog: lastLog, Iteration: i, MaxIterations: maxIter,
+			Finding: target, FileContent: string(content), Context: related,
+			PrevLog: lastLog, PrevDiff: lastDiff, Iteration: i, MaxIterations: maxIter,
 		})
 		if err != nil {
 			lastLog = "planner: " + err.Error()
