@@ -23,6 +23,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"ratchet/internal/codingagent"
 	"ratchet/internal/config"
 	"ratchet/internal/core/scope"
 	"ratchet/internal/core/vuln"
@@ -102,6 +103,7 @@ type app struct {
 	verifyCmds  []string
 	sbx         sandbox.Sandbox
 	pub         fix.Publisher
+	editor      fix.Editor
 	close       func() error
 	// shared is true when the queue lives in a database, so restart recovery is
 	// handled by lease expiry instead of a startup scan.
@@ -153,6 +155,12 @@ func newApp(dataDir, configPath string) (*app, error) {
 		a.rescan = adapter
 	}
 	a.verifyCmds = cfg.VerifyCommands
+	// Agent mode lets the model edit files through tools instead of returning a
+	// diff. Off by default: it costs more turns and needs a sandbox that a model
+	// can safely write to.
+	if strings.EqualFold(os.Getenv("RATCHET_PLANNER_MODE"), "agent") {
+		a.editor = codingagent.New(os.Getenv("RATCHET_LLM_BASE_URL"), os.Getenv("RATCHET_LLM_API_KEY"), os.Getenv("RATCHET_LLM_MODEL"))
+	}
 	if len(cfg.RescanEngines) > 0 {
 		a.rescanByEng = make(map[string]engine.Adapter, len(cfg.RescanEngines))
 		for scanEngine, rescanName := range cfg.RescanEngines {
@@ -197,6 +205,7 @@ func newApp(dataDir, configPath string) (*app, error) {
 	a.mgr.Register(task.TypeFix, func(ctx context.Context, t *task.Task) error {
 		return fix.Run(ctx, t, fix.Deps{
 			Sandbox:   a.sbx,
+			Editor:    a.editor,
 			Planner:   plannerFromEnv(),
 			Rescanner: a.rescannerFor(t),
 			Publisher: a.pub,

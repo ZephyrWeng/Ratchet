@@ -74,7 +74,16 @@ type Publisher interface {
 	Publish(ctx context.Context, req PublishRequest) (PublishResult, error)
 }
 
+// Editor is a modelling strategy that edits the workspace directly through
+// tools, rather than proposing a diff for us to apply. Whatever it does, the
+// resulting git diff still has to pass the same gates.
+type Editor interface {
+	Edit(ctx context.Context, ws Workspace, target vuln.Finding) (string, error)
+}
+
 type Deps struct {
+	// Editor, when set, replaces the patch-proposal loop.
+	Editor    Editor
 	Sandbox   sandbox.Sandbox
 	Planner   Planner
 	Rescanner Rescanner
@@ -116,6 +125,10 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		return save(t)
 	}
 	defer d.Sandbox.Destroy(context.WithoutCancel(ctx), session)
+
+	if d.Editor != nil {
+		return runEditor(ctx, t, d, session, target, save)
+	}
 
 	content, err := os.ReadFile(filepath.Join(session.Dir, filepath.FromSlash(target.Path)))
 	if err != nil {
@@ -510,4 +523,135 @@ func orDefault(v, def string) string {
 		return def
 	}
 	return v
+}
+
+// runEditor drives the tool-using agent, then runs the same verification and
+// rescan the patch path runs. Editing files directly changes who produces the
+// change, not how it is judged.
+func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Session,
+	target vuln.Finding, save func(*task.Task) error) error {
+
+	if err := t.Transition(task.StateEditing); err != nil {
+		t.Fail(task.CodeInternal, err.Error())
+		return save(t)
+	}
+	t.Progress = 25
+	t.Iteration = 1
+	if err := save(t); err != nil {
+		return err
+	}
+
+	ws := NewLocalWorkspace(session.Dir, d.Sandbox, session, t.VerifyCommands)
+	note, err := d.Editor.Edit(ctx, ws, target)
+	if err != nil {
+		if err := t.Transition(task.StateNeedHuman); err != nil {
+			t.Fail(task.CodeInternal, err.Error())
+			return save(t)
+		}
+		t.Result = &task.FixResult{Iterations: 1, Reason: "agent could not produce a fix: " + err.Error()}
+		t.Log("warn", "editing", "agent failed: "+err.Error())
+		return save(t)
+	}
+	t.Log("info", "editing", "edited "+fmt.Sprint(ws.Touched()))
+
+	diff, err := ws.Diff(ctx)
+	if err != nil {
+		t.Fail(task.CodeSandboxFailed, "git diff: "+err.Error())
+		return save(t)
+	}
+	if strings.TrimSpace(diff) == "" {
+		if err := t.Transition(task.StateNeedHuman); err != nil {
+			t.Fail(task.CodeInternal, err.Error())
+			return save(t)
+		}
+		t.Result = &task.FixResult{Iterations: 1, Reason: "agent left the workspace unchanged"}
+		return save(t)
+	}
+	// The policy is enforced per edit, but the final diff is checked again: it is
+	// the artifact a reviewer and the commit will both rely on.
+	if err := ValidatePatch(diff); err != nil {
+		if err := t.Transition(task.StateNeedHuman); err != nil {
+			t.Fail(task.CodeInternal, err.Error())
+			return save(t)
+		}
+		t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "produced patch rejected: " + err.Error()}
+		t.Log("warn", "editing", "patch rejected: "+err.Error())
+		return save(t)
+	}
+
+	if err := t.Transition(task.StateVerifying); err != nil {
+		t.Fail(task.CodeInternal, err.Error())
+		return save(t)
+	}
+	t.Progress = 55
+	if err := save(t); err != nil {
+		return err
+	}
+	for _, cmd := range t.VerifyCommands {
+		res, err := d.Sandbox.Exec(ctx, session, sandbox.Cmd{Kind: sandbox.Command(cmd), Timeout: 10 * time.Minute})
+		if err != nil {
+			t.Fail(task.CodeSandboxFailed, err.Error())
+			return save(t)
+		}
+		if res.TimedOut {
+			if err := t.Transition(task.StateNeedHuman); err != nil {
+				t.Fail(task.CodeInternal, err.Error())
+				return save(t)
+			}
+			t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "verify timed out: " + cmd}
+			return save(t)
+		}
+		if res.ExitCode != 0 {
+			if err := t.Transition(task.StateNeedHuman); err != nil {
+				t.Fail(task.CodeInternal, err.Error())
+				return save(t)
+			}
+			t.Result = &task.FixResult{Iterations: 1, Diff: diff,
+				Reason: "verification failed (" + cmd + "): " + tail(res.Output, 1500)}
+			t.Log("warn", "verifying", "failed: "+cmd)
+			return save(t)
+		}
+	}
+
+	if err := t.Transition(task.StateRescanning); err != nil {
+		t.Fail(task.CodeInternal, err.Error())
+		return save(t)
+	}
+	t.Progress = 75
+	if err := save(t); err != nil {
+		return err
+	}
+	if d.Rescanner != nil {
+		rc, err := d.Rescanner.Rescan(ctx, session.Dir, target)
+		if err != nil {
+			if err := t.Transition(task.StateNeedHuman); err != nil {
+				t.Fail(task.CodeInternal, err.Error())
+				return save(t)
+			}
+			t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "rescan failed: " + err.Error()}
+			return save(t)
+		}
+		switch {
+		case rc.TargetPresent:
+			if err := t.Transition(task.StateNeedHuman); err != nil {
+				t.Fail(task.CodeInternal, err.Error())
+				return save(t)
+			}
+			t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "vulnerability is still present after the agent's edit"}
+			return save(t)
+		case len(rc.Introduced) > 0:
+			if err := t.Transition(task.StateNeedHuman); err != nil {
+				t.Fail(task.CodeInternal, err.Error())
+				return save(t)
+			}
+			t.Result = &task.FixResult{Iterations: 1, Diff: diff,
+				Reason: fmt.Sprintf("the edit introduced %d new finding(s)", len(rc.Introduced))}
+			return save(t)
+		}
+	}
+
+	if note != "" {
+		t.Log("info", "committing", note)
+	}
+	return commit(ctx, t, d, session, target, diff, 1, save)
 }
