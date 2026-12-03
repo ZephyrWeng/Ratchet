@@ -172,6 +172,40 @@ curl -s -X POST http://127.0.0.1:18090/ -H 'Content-Type: application/json' \
 - **令牌与扫描服务分开**。`RATCHET_MCP_TOKEN` 管 MCP 端点，`SCAN_TOKEN` 管扫描网关，泄露一个不会连坐另一个。
 - **安全组仍然要限来源 IP**。令牌是最后一道，不是第一道；运维端口对全网开放只会招来扫描器和暴力尝试。
 
+### 扫描走网关，重扫走本地
+
+`rescan_engines` 把两个方向分开：
+
+```json
+"rescan_engines": { "semgrep": "semgrep-local", "trivy": "trivy-local" }
+```
+
+修复在**沙箱**里进行，而沙箱目录属 `ratchet`、权限 0700；网关以 `scan` 运行，路径还被围栏在 `/srv/repos` 与 `/opt`。让网关去看沙箱既越权也越界，所以扫描（远程、共享、带漏洞库）与重扫（本地、只看沙箱）用两套引擎。
+
+`rescan.Scanner` 按**产生该发现的引擎**选择重扫器。这不能省：用 SAST 重扫器验证 SCA 发现，它永远看不到目标，于是判定"已修复"——最坏的假阴性。找不到对应引擎时它报错，不退回默认值。
+
+### 接入 LLM
+
+补丁由 Planner 生成，接口是 OpenAI 兼容的 `/chat/completions`：
+
+| 变量 | 说明 |
+| --- | --- |
+| `RATCHET_LLM_BASE_URL` | 形如 `https://api.deepseek.com/v1` |
+| `RATCHET_LLM_MODEL` | 例如 `deepseek-flash` |
+| `RATCHET_LLM_API_KEY` | 写进 `/etc/ratchet.env`，文件 600 |
+
+前两个任一为空，`plannerFromEnv()` 返回 nil，修复任务直接 `need_human`（`no planner configured`），不会生成空补丁。
+
+实测（2026-12-03，DeepSeek-V4.1-Flash）：第一轮 diff 上下文被截断，`git apply` 报 `corrupt patch at line 12`；系统回退并把错误原文写进下一轮提示，第二轮应用成功、编译通过、重扫确认目标消失、提交到 `fix/CWE-89-*`，全程 39 秒。**首轮失败是常态**，这也是重试放在外层、而非指望模型一次做对的原因。
+
+### 跑修复需要三样东西
+
+| 依赖 | 用途 | 缺失时 |
+| --- | --- | --- |
+| JDK + Maven + 预热的 `~/.m2` | 默认验证命令 `mvn -o -B -q -DskipTests compile` | 验证失败，补丁被回退 |
+| 本地 `semgrep` / `trivy` | 重扫 | 重扫报错，转 `need_human` |
+| git 身份（`GIT_AUTHOR_*`） | 提交补丁 | `commit: Author identity unknown` |
+
 ## 安全边界
 
 - **token 是唯一门槛**，服务直接暴露在公网 28089。务必在阿里云安全组把来源限定到团队出口 IP；不要 `0.0.0.0/0`。
