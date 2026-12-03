@@ -1,4 +1,5 @@
 {
+  "verify_commands": ["mvn_offline_test"],
   "rescan_engine": "semgrep-local",
   "rescan_engines": {
     "semgrep": "semgrep-local",

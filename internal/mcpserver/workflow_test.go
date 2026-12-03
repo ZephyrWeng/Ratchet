@@ -69,6 +69,11 @@ func runScan(ctx context.Context, tk *task.Task, reg *engine.Registry, store *ta
 // transport, so tests call the same tools a platform would.
 func serveHarness(t *testing.T, store task.Store, reg *engine.Registry, mgr *task.Manager) *harness {
 	t.Helper()
+	return serveHarnessWith(t, store, reg, mgr, nil)
+}
+
+func serveHarnessWith(t *testing.T, store task.Store, reg *engine.Registry, mgr *task.Manager, verify []string) *harness {
+	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -76,6 +81,7 @@ func serveHarness(t *testing.T, store task.Store, reg *engine.Registry, mgr *tas
 
 	server := mcpserver.New(mcpserver.Config{
 		Manager: mgr, Registry: reg, Store: store, Version: "test",
+		VerifyCommands: verify,
 	})
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, serverTransport) }()

@@ -110,6 +110,9 @@ func (h *handlers) fixVulnerability(_ context.Context, _ *mcp.CallToolRequest, i
 
 	verify := in.VerifyCommands
 	if len(verify) == 0 {
+		verify = h.cfg.VerifyCommands
+	}
+	if len(verify) == 0 {
 		verify = []string{string(sandbox.CmdMavenOfflineCompile)}
 	}
 	for _, v := range verify {

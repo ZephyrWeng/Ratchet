@@ -99,6 +99,7 @@ type app struct {
 	mgr         *task.Manager
 	git         scope.GitRunner
 	exts        []string
+	verifyCmds  []string
 	sbx         sandbox.Sandbox
 	pub         fix.Publisher
 	close       func() error
@@ -151,6 +152,7 @@ func newApp(dataDir, configPath string) (*app, error) {
 		}
 		a.rescan = adapter
 	}
+	a.verifyCmds = cfg.VerifyCommands
 	if len(cfg.RescanEngines) > 0 {
 		a.rescanByEng = make(map[string]engine.Adapter, len(cfg.RescanEngines))
 		for scanEngine, rescanName := range cfg.RescanEngines {
@@ -356,6 +358,7 @@ func cmdServe(args []string) int {
 	server := mcpserver.New(mcpserver.Config{
 		Manager: a.mgr, Registry: a.reg, Store: a.store,
 		RepoRoot: *repoRoot, Extensions: a.exts, Version: version,
+		VerifyCommands: a.verifyCmds,
 	})
 
 	if *httpAddr == "" {

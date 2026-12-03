@@ -14,6 +14,7 @@ import (
 	"ratchet/internal/engine/mock"
 	"ratchet/internal/engine/remote"
 	"ratchet/internal/engine/sarifdir"
+	"ratchet/internal/sandbox"
 )
 
 type Engine struct {
@@ -74,10 +75,14 @@ type Config struct {
 	// findings after a patch. A scan engine that runs remotely cannot see the
 	// sandbox, so the rescan usually points at a local binary of the same kind.
 	RescanEngines map[string]string `json:"rescan_engines,omitempty"`
-	Extensions    []string          `json:"extensions"`
-	Workers       int               `json:"workers"`
-	RepoRoot      string            `json:"repo_root"`
-	DataDir       string            `json:"data_dir"`
+
+	// VerifyCommands is the default set run after a patch. Compile is the cheap
+	// floor; a deployment that trusts its test suite should set mvn_offline_test.
+	VerifyCommands []string `json:"verify_commands,omitempty"`
+	Extensions     []string `json:"extensions"`
+	Workers        int      `json:"workers"`
+	RepoRoot       string   `json:"repo_root"`
+	DataDir        string   `json:"data_dir"`
 }
 
 // Load reads a config file. An empty path yields the built-in defaults, which
@@ -166,6 +171,12 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 			OutName: e.Out, Timeout: timeout, KeepReport: e.KeepReport,
 		})
 		names = append(names, e.Name)
+	}
+
+	for _, c := range c.VerifyCommands {
+		if !sandbox.Allowed(sandbox.Command(c)) {
+			return nil, nil, fmt.Errorf("verify command %q is not whitelisted", c)
+		}
 	}
 
 	// Fail at load time rather than at the first fix attempt: a missing rescan

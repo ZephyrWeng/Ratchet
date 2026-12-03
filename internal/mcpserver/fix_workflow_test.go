@@ -72,6 +72,11 @@ func (p *recordingPublisher) Publish(ctx context.Context, req fix.PublishRequest
 
 func newFixHarness(t *testing.T, planner fix.Planner, rescanner fix.Rescanner, publisher fix.Publisher, engines ...engine.Adapter) *harness {
 	t.Helper()
+	return newFixHarnessWithVerify(t, nil, planner, rescanner, publisher, engines...)
+}
+
+func newFixHarnessWithVerify(t *testing.T, verify []string, planner fix.Planner, rescanner fix.Rescanner, publisher fix.Publisher, engines ...engine.Adapter) *harness {
+	t.Helper()
 
 	// The sandbox runs git as a subprocess and inherits the process env, so the
 	// identity has to be present here for the commit step to work.
@@ -106,7 +111,7 @@ func newFixHarness(t *testing.T, planner fix.Planner, rescanner fix.Rescanner, p
 		})
 	})
 
-	return serveHarness(t, store, reg, mgr)
+	return serveHarnessWith(t, store, reg, mgr, verify)
 }
 
 func headOf(t *testing.T, repo string) string {
@@ -251,5 +256,32 @@ func TestFixWorkflowNeedsACommitSHA(t *testing.T) {
 	out := call[api.FixOutput](t, h, "fix_vulnerability", in)
 	if out.Success || out.Error == nil || out.Error.Code != "REF_NOT_FOUND" {
 		t.Fatalf("a branch name must be rejected before any work starts: %+v", out.Error)
+	}
+}
+
+func TestFixWorkflowUsesTheConfiguredDefaultVerifyCommands(t *testing.T) {
+	repo := makeRepo(t)
+	scanner := &mock.Engine{ID: "alpha", Findings: []vuln.Raw{
+		raw("alpha", "CWE-89", "src/main/java/demo/UserService.java", "UserService.f", vuln.SeverityHigh, 2),
+	}}
+	// The repository has no pom.xml, so the compile default would fail. A clean
+	// run therefore proves the configured command was used instead.
+	h := newFixHarnessWithVerify(t, []string{verifyNoop},
+		&scriptedPlanner{diffs: []string{patchedDiff}}, &fakeRescanner{}, &recordingPublisher{}, scanner)
+
+	scan := h.scanAndWait(t, repo, []string{"alpha"})
+	rep := h.report(t, scan.TaskID, nil)
+
+	in := map[string]any{
+		"vuln_id":  rep.Items[0].VulnID,
+		"repo_url": repo,
+		"ref":      headOf(t, repo),
+	}
+	out := call[api.FixOutput](t, h, "fix_vulnerability", in)
+	if !out.Success {
+		t.Fatalf("fix did not start: %+v", out.Error)
+	}
+	if st := h.waitForTerminal(t, out.TaskID); st.State != "completed" {
+		t.Fatalf("state = %s (%s)", st.State, st.ErrorMsg)
 	}
 }

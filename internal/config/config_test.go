@@ -167,3 +167,17 @@ func TestUnknownRescanEngineIsRejected(t *testing.T) {
 		t.Fatal("expected an error for an unconfigured rescan engine")
 	}
 }
+
+func TestVerifyCommandsMustBeWhitelisted(t *testing.T) {
+	cfg := &Config{VerifyCommands: []string{"rm -rf /"}}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("a non-whitelisted verify command must be rejected at load")
+	}
+}
+
+func TestVerifyCommandsAcceptWhitelistedValues(t *testing.T) {
+	cfg := &Config{VerifyCommands: []string{"mvn_offline_test"}}
+	if _, _, err := cfg.Registry(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
