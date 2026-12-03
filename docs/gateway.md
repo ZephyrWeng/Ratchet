@@ -250,6 +250,29 @@ agent 模式的工具只有四个，全部限制在沙箱内：
 
 实测（2026-12-03，DeepSeek-V4.1-Flash）：第一轮 diff 上下文被截断，`git apply` 报 `corrupt patch at line 12`；系统回退并把错误原文写进下一轮提示，第二轮应用成功、编译通过、重扫确认目标消失、提交到 `fix/CWE-89-*`，全程 39 秒。**首轮失败是常态**，这也是重试放在外层、而非指望模型一次做对的原因。
 
+### 沙箱隔离
+
+修复过程执行的是**客户代码**，所以命令在网络层面要关起来：
+
+```json
+"sandbox": { "type": "netns" }
+```
+
+`netns` 把每条命令包进 `unshare --user --map-root-user --net`：进程照常用自己的身份写文件，但只有一张 down 掉的 `lo`，没有 DNS、没有外网。工作区的 `git clone/checkout` 仍在命名空间外执行——克隆本地镜像本来就不需要网络。
+
+实测（2026-12-03，服务器）：命名空间内 `curl https://example.com` 直接 `Could not resolve host`，`http=000`；同一环境下 `mvn -o` 离线编译、semgrep 重扫、提交全部正常。
+
+**前提**：Ubuntu 24.04 默认禁止非特权 user namespace（`kernel.apparmor_restrict_unprivileged_userns=1`），所以要给服务二进制单独放行，而不是改全局开关：
+
+```bash
+install -m 644 deploy/apparmor/ratchet-userns /etc/apparmor.d/ratchet-userns
+apparmor_parser -r /etc/apparmor.d/ratchet-userns
+```
+
+路径必须与部署的二进制一致（`/usr/local/bin/ratchet`），否则规则不生效、沙箱退回无隔离。启动时会跑一次预检：建不出命名空间就打印 `fix tasks would run WITHOUT network isolation`，不会静默降级。
+
+**它不隔离什么**：磁盘。沙箱里依然是宿主机文件系统，能读到服务账户有权限的一切。要连文件系统一起隔离，用 `internal/sandbox/k8s`（尚未在本项目环境中验证）。
+
 ### 修复怎么落到仓库
 
 两种模式，见 `mcp-access.md`。若开启服务侧交付，需要 `gitlab` 配置段（`base_url` / `project_id` / `remote_url` / `target_branch` / `token_env`），token 只从环境变量读。

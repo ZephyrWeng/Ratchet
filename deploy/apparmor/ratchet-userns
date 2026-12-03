@@ -1,0 +1,17 @@
+# Ubuntu 24.04 blocks unprivileged user namespaces by default
+# (kernel.apparmor_restrict_unprivileged_userns=1). The netns sandbox needs one
+# to create a private network namespace, so this profile grants the exception to
+# the service binary alone instead of relaxing the host-wide switch.
+#
+#   install -m 644 ratchet-userns /etc/apparmor.d/ratchet-userns
+#   apparmor_parser -r /etc/apparmor.d/ratchet-userns
+#
+# The path must match the deployed binary, otherwise the rule applies to nothing
+# and the sandbox falls back to no isolation.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ratchet-userns /usr/local/bin/ratchet flags=(unconfined) {
+  userns,
+  include if exists <local/ratchet-userns>
+}

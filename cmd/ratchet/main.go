@@ -235,6 +235,15 @@ func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
 // it isolates files but not the network or the CPU, so a deployment that runs
 // untrusted patches should switch to k8s.
 func newSandbox(cfg config.SandboxConfig) sandbox.Sandbox {
+	if cfg.Type == "netns" {
+		sb := sandbox.Netns{}
+		// Refuse to start rather than run untrusted builds without the isolation
+		// this mode promises.
+		if err := sb.Preflight(context.Background()); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %v; fix tasks would run WITHOUT network isolation\n", err)
+		}
+		return sb
+	}
 	if cfg.Type == "k8s" {
 		return &k8s.Sandbox{
 			Namespace: cfg.Namespace, Image: cfg.Image,

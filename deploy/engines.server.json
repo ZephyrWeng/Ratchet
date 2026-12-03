@@ -5,6 +5,7 @@
     "semgrep": "semgrep-local",
     "trivy": "trivy-local"
   },
+  "sandbox": { "type": "netns" },
   "data_dir": "/var/lib/ratchet",
   "repo_root": "/srv/repos",
   "storage": { "type": "file" },
