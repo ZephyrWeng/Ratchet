@@ -70,10 +70,14 @@ type Config struct {
 	Sandbox      SandboxConfig `json:"sandbox"`
 	GitLab       GitLabConfig  `json:"gitlab"`
 	RescanEngine string        `json:"rescan_engine"`
-	Extensions   []string      `json:"extensions"`
-	Workers      int           `json:"workers"`
-	RepoRoot     string        `json:"repo_root"`
-	DataDir      string        `json:"data_dir"`
+	// RescanEngines maps a scan engine to the engine used to verify its
+	// findings after a patch. A scan engine that runs remotely cannot see the
+	// sandbox, so the rescan usually points at a local binary of the same kind.
+	RescanEngines map[string]string `json:"rescan_engines,omitempty"`
+	Extensions    []string          `json:"extensions"`
+	Workers       int               `json:"workers"`
+	RepoRoot      string            `json:"repo_root"`
+	DataDir       string            `json:"data_dir"`
 }
 
 // Load reads a config file. An empty path yields the built-in defaults, which
@@ -162,6 +166,14 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 			OutName: e.Out, Timeout: timeout, KeepReport: e.KeepReport,
 		})
 		names = append(names, e.Name)
+	}
+
+	// Fail at load time rather than at the first fix attempt: a missing rescan
+	// engine is a configuration error the operator can see immediately.
+	for scanEngine, rescanName := range c.RescanEngines {
+		if _, ok := reg.Get(rescanName); !ok {
+			return nil, nil, fmt.Errorf("rescan engine %q (for %q) is not configured", rescanName, scanEngine)
+		}
 	}
 
 	return reg, names, nil

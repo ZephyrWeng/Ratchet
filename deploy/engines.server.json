@@ -1,0 +1,51 @@
+{
+  "rescan_engine": "semgrep-local",
+  "rescan_engines": {
+    "semgrep": "semgrep-local",
+    "trivy": "trivy-local"
+  },
+  "data_dir": "/var/lib/ratchet",
+  "repo_root": "/srv/repos",
+  "storage": { "type": "file" },
+  "engines": [
+    {
+      "name": "semgrep",
+      "kind": "sast",
+      "remote": {
+        "endpoint": "http://127.0.0.1:28089",
+        "token_env": "RATCHET_SCAN_TOKEN",
+        "engine": "semgrep"
+      }
+    },
+    {
+      "name": "trivy",
+      "kind": "sca",
+      "remote": {
+        "endpoint": "http://127.0.0.1:28089",
+        "token_env": "RATCHET_SCAN_TOKEN",
+        "engine": "trivy"
+      }
+    },
+    {
+      "name": "semgrep-local",
+      "kind": "sast",
+      "argv": [
+        "/opt/semgrep/venv/bin/semgrep", "--config", "p/java",
+        "--sarif", "--output", "{out}", "--quiet", "--disable-version-check", "."
+      ],
+      "out": "ratchet-rescan.sarif",
+      "timeout": "10m"
+    },
+    {
+      "name": "trivy-local",
+      "kind": "sca",
+      "argv": [
+        "/usr/local/bin/trivy", "fs", "--quiet", "--skip-db-update",
+        "--scanners", "vuln", "--cache-dir", "/var/lib/trivy",
+        "--format", "sarif", "--output", "{out}", "."
+      ],
+      "out": "ratchet-rescan-sca.sarif",
+      "timeout": "10m"
+    }
+  ]
+}

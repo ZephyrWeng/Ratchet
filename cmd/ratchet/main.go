@@ -91,16 +91,17 @@ func usage() {
 
 // app wires the layers once; both transports and the CLI share it.
 type app struct {
-	store  task.Store
-	reg    *engine.Registry
-	names  []string
-	rescan engine.Adapter
-	mgr    *task.Manager
-	git    scope.GitRunner
-	exts   []string
-	sbx    sandbox.Sandbox
-	pub    fix.Publisher
-	close  func() error
+	store       task.Store
+	reg         *engine.Registry
+	names       []string
+	rescan      engine.Adapter
+	rescanByEng map[string]engine.Adapter
+	mgr         *task.Manager
+	git         scope.GitRunner
+	exts        []string
+	sbx         sandbox.Sandbox
+	pub         fix.Publisher
+	close       func() error
 	// shared is true when the queue lives in a database, so restart recovery is
 	// handled by lease expiry instead of a startup scan.
 	shared bool
@@ -150,6 +151,16 @@ func newApp(dataDir, configPath string) (*app, error) {
 		}
 		a.rescan = adapter
 	}
+	if len(cfg.RescanEngines) > 0 {
+		a.rescanByEng = make(map[string]engine.Adapter, len(cfg.RescanEngines))
+		for scanEngine, rescanName := range cfg.RescanEngines {
+			adapter, ok := reg.Get(rescanName)
+			if !ok {
+				return nil, fmt.Errorf("rescan engine %q (for scan engine %q) is not configured", rescanName, scanEngine)
+			}
+			a.rescanByEng[scanEngine] = adapter
+		}
+	}
 
 	a.mgr.Register(task.TypeScan, func(ctx context.Context, t *task.Task) error {
 		return scan.Run(ctx, t, scan.Deps{
@@ -197,7 +208,7 @@ func newApp(dataDir, configPath string) (*app, error) {
 // rescannerFor binds the rescan adapter to the finding set of the scan that
 // produced the target, so a patch is only blamed for regressions it caused.
 func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
-	if a.rescan == nil {
+	if a.rescan == nil && len(a.rescanByEng) == 0 {
 		return nil
 	}
 	var baseline []vuln.Finding
@@ -206,7 +217,7 @@ func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
 			baseline = src.Findings
 		}
 	}
-	return &rescan.Scanner{Adapter: a.rescan, Baseline: baseline}
+	return &rescan.Scanner{Adapter: a.rescan, Adapters: a.rescanByEng, Baseline: baseline}
 }
 
 // newSandbox selects the execution environment. The default is the local one:

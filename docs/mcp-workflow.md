@@ -61,5 +61,6 @@ state = partial, want failed
 ## 尚未覆盖
 
 - **沙箱网络隔离**：`sandbox.Local` 只有文件隔离，跑客户代码时没有网络边界（`internal/sandbox/k8s` 才是隔离版）。
+- **真实 LLM 的补丁质量**：链路已用桩模型在服务器上跑通到 `committed`（分支 `fix/CWE-89-*`、commit `9ad2efc`），但模型好不好、diff 合不合规，只有接真端点后才能评估。
 - 多副本下的任务租约（`SKIP LOCKED`、心跳、崩溃接管）。已有集成测试覆盖队列语义，但没有在并发抢任务场景下验证。
 - 真实扫描器的回归基线：换引擎前应记录一份样例仓库的期望结果，用 `engine/mock` 之外的方式做对照。

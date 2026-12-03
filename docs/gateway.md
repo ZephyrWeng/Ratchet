@@ -132,7 +132,7 @@ sudo -u scan bash -c 'mkdir -p ~/.m2 && cp /path/to/maven-settings.xml ~/.m2/set
 | 项 | 位置 |
 | --- | --- |
 | 二进制 | `/usr/local/bin/ratchet` |
-| 引擎配置 | `/etc/ratchet/engines.json`（remote 指向 `127.0.0.1:28089`） |
+| 引擎配置 | `/etc/ratchet/engines.json`（模板见 `deploy/engines.server.json`） |
 | 令牌 | `/etc/ratchet.env`（600，`RATCHET_SCAN_TOKEN`） |
 | 数据 | `/var/lib/ratchet`（`tasks/`、`baselines/`） |
 | 仓库根 | `/srv/repos` |

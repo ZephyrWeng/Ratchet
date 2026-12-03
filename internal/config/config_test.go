@@ -147,3 +147,23 @@ func TestRemoteEngineNeedsEndpointAndEngineName(t *testing.T) {
 		t.Fatal("expected a configuration error")
 	}
 }
+
+func TestRescanEnginesAreResolved(t *testing.T) {
+	cfg := &Config{
+		RescanEngines: map[string]string{"semgrep": "semgrep-local"},
+		Engines: []Engine{{
+			Name: "semgrep-local", Kind: "sast",
+			Argv: []string{"/bin/true", "{dir}"}, Out: "r.sarif",
+		}},
+	}
+	if _, _, err := cfg.Registry(); err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+}
+
+func TestUnknownRescanEngineIsRejected(t *testing.T) {
+	cfg := &Config{RescanEngines: map[string]string{"semgrep": "ghost"}}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("expected an error for an unconfigured rescan engine")
+	}
+}
