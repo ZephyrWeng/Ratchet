@@ -63,6 +63,9 @@ Rules for the diff:
 - never touch pom.xml, build.gradle or any dependency file
 - change at most 5 files and 200 lines
 - make the smallest change that removes the vulnerability
+- change only the statement(s) that make the request unsafe: never touch logging,
+  display strings, comments or formatting, and do not "clean up" while you are there
+- keep the diff under 40 changed lines; a larger diff is not a fix
 - do not rename public methods or change behaviour beyond the fix
 - the diff may touch other existing .java or .kt files when the fix genuinely
   requires it (a changed signature must keep its call sites compiling), but

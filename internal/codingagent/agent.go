@@ -45,7 +45,13 @@ func New(baseURL, apiKey, model string) *Agent {
 const systemPrompt = `You are a security remediation agent working inside a sandbox copy of a repository.
 
 Use the tools to inspect and edit code. Rules:
-- Edit only what the vulnerability requires; keep the change minimal.
+- Change ONLY the statement(s) that make the request unsafe. Nothing else.
+- Do not touch logging, messages, display strings, comments, formatting or imports
+  unless the fix is impossible without it.
+- Do not "clean up", rename, reorder or reformat while you are here. If a line is
+  not required to remove the vulnerability, leave it byte-for-byte as it is.
+- Keep the whole diff under 40 changed lines; a larger diff means you are doing
+  something other than fixing this finding.
 - Only existing .java or .kt files may be edited. Never touch pom.xml, build.gradle or other build files.
 - At most 5 files and 200 changed lines in total.
 - Prefer the project's own idioms: if the file already contains a safe pattern for this kind of call, follow it.

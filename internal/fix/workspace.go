@@ -26,6 +26,10 @@ type Workspace interface {
 }
 
 const (
+	// A vulnerability fix is a handful of lines. The previous 200-line ceiling
+	// was generous enough to let an agent rewrite unrelated code and still pass.
+	defaultMaxFiles   = 5
+	defaultMaxLines   = 40
 	maxEditableFiles  = 5
 	maxChangedLines   = 200
 	maxEditableBytes  = 256 << 10
@@ -37,12 +41,27 @@ const (
 // LocalWorkspace works on a sandbox whose directory is visible to this process.
 // A remote sandbox would need an exec-based implementation of the same policy.
 type LocalWorkspace struct {
-	Dir         string
-	Sandbox     sandbox.Sandbox
-	Session     sandbox.Session
-	VerifyCmds  []string
-	touched     map[string]int // path -> changed lines
-	initialised bool
+	Dir        string
+	Sandbox    sandbox.Sandbox
+	Session    sandbox.Session
+	VerifyCmds []string
+	touched    map[string]int // path -> changed lines
+	MaxFiles   int            // 0 means defaultMaxFiles
+	MaxLines   int            // 0 means defaultMaxLines
+}
+
+func (w *LocalWorkspace) maxFiles() int {
+	if w.MaxFiles > 0 {
+		return w.MaxFiles
+	}
+	return defaultMaxFiles
+}
+
+func (w *LocalWorkspace) maxLines() int {
+	if w.MaxLines > 0 {
+		return w.MaxLines
+	}
+	return defaultMaxLines
 }
 
 func NewLocalWorkspace(dir string, sb sandbox.Sandbox, session sandbox.Session, verify []string) *LocalWorkspace {
@@ -140,15 +159,15 @@ func (w *LocalWorkspace) Edit(p, oldText, newText string) error {
 	updated := strings.Replace(content, oldText, newText, 1)
 
 	changed := countChangedLines(oldText, newText)
-	if w.touched[rel] == 0 && len(w.touched) >= maxEditableFiles {
-		return fmt.Errorf("this fix may touch at most %d files; %d are already edited", maxEditableFiles, len(w.touched))
+	if w.touched[rel] == 0 && len(w.touched) >= w.maxFiles() {
+		return fmt.Errorf("this fix may touch at most %d files; %d are already edited", w.maxFiles(), len(w.touched))
 	}
 	total := 0
 	for _, n := range w.touched {
 		total += n
 	}
-	if total+changed > maxChangedLines {
-		return fmt.Errorf("change would exceed %d edited lines", maxChangedLines)
+	if total+changed > w.maxLines() {
+		return fmt.Errorf("change would exceed %d edited lines; a vulnerability fix should not be larger than that", w.maxLines())
 	}
 
 	if err := os.WriteFile(abs, []byte(updated), info.Mode().Perm()); err != nil {

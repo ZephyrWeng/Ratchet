@@ -193,6 +193,11 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 			continue
 		}
 		lastDiff = patch.Diff
+		if stat := AnalyzeDiff(lastDiff, target.Path, target.StartLine); stat.Beyond() {
+			t.Log("warn", "editing", fmt.Sprintf(
+				"patch reaches beyond the finding: %d file(s), farthest edit %d lines away",
+				len(stat.Files), stat.MaxDistance))
+		}
 
 		if res, _ := d.Sandbox.Exec(ctx, session, sandbox.Cmd{Kind: sandbox.CmdGitApplyCheck, Stdin: patch.Diff}); res.ExitCode != 0 {
 			lastLog = "patch does not apply: " + res.Output
@@ -569,6 +574,10 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 	}
 	// The policy is enforced per edit, but the final diff is checked again: it is
 	// the artifact a reviewer and the commit will both rely on.
+	if stat := AnalyzeDiff(diff, target.Path, target.StartLine); stat.Beyond() {
+		t.Log("warn", "editing", fmt.Sprintf(
+			"agent edited %d file(s); farthest change %d lines from the finding", len(stat.Files), stat.MaxDistance))
+	}
 	if err := ValidatePatch(diff); err != nil {
 		if err := t.Transition(task.StateNeedHuman); err != nil {
 			t.Fail(task.CodeInternal, err.Error())
