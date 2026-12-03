@@ -289,7 +289,7 @@ func newPublisher(cfg config.GitLabConfig) fix.Publisher {
 	if cfg.TokenEnv != "" {
 		token = os.Getenv(cfg.TokenEnv)
 	}
-	return gitlabPublisher{p: &gitlab.Publisher{
+	return gitlab.FixPublisher{P: &gitlab.Publisher{
 		BaseURL: cfg.BaseURL, Token: token,
 		ProjectID: cfg.ProjectID, RemoteURL: cfg.RemoteURL,
 	}}
@@ -297,18 +297,6 @@ func newPublisher(cfg config.GitLabConfig) fix.Publisher {
 
 // gitlabPublisher adapts the GitLab client to fix.Publisher without making the
 // VCS package depend on the fix loop.
-type gitlabPublisher struct {
-	p *gitlab.Publisher
-}
-
-func (g gitlabPublisher) Publish(ctx context.Context, req fix.PublishRequest) (fix.PublishResult, error) {
-	res, err := g.p.Publish(ctx, gitlab.PublishRequest{
-		Dir: req.Dir, Branch: req.Branch, BaseBranch: req.BaseBranch,
-		Title: req.Title, Description: req.Description,
-	})
-	return fix.PublishResult{Pushed: res.Pushed, MRURL: res.MRURL}, err
-}
-
 func defaultDataDir() string {
 	if d := os.Getenv("RATCHET_DATA"); d != "" {
 		return d

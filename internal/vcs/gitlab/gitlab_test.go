@@ -169,3 +169,50 @@ func TestMissingProjectConfigIsRejected(t *testing.T) {
 		t.Fatal("missing gitlab config must be rejected")
 	}
 }
+
+func TestIsShallowDetectsBothKinds(t *testing.T) {
+	src := t.TempDir()
+	run(t, src, "init", "-q")
+	if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, src, "add", ".")
+	run(t, src, "commit", "-q", "-m", "one")
+
+	full := filepath.Join(t.TempDir(), "full")
+	run(t, src, "clone", "--quiet", src, full)
+	if shallow, err := isShallow(context.Background(), "git", full); err != nil || shallow {
+		t.Fatalf("full clone reported shallow=%v err=%v", shallow, err)
+	}
+
+	sh := filepath.Join(t.TempDir(), "shallow")
+	run(t, src, "clone", "--quiet", "--depth", "1", "file://"+src, sh)
+	if shallow, err := isShallow(context.Background(), "git", sh); err != nil || !shallow {
+		t.Fatalf("shallow clone reported shallow=%v err=%v", shallow, err)
+	}
+}
+
+func TestShallowRepositoryIsRejectedBeforePushing(t *testing.T) {
+	requireGit(t)
+	src := t.TempDir()
+	run(t, src, "init", "-q")
+	if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, src, "add", ".")
+	run(t, src, "commit", "-q", "-m", "one")
+
+	sh := filepath.Join(t.TempDir(), "shallow")
+	run(t, src, "clone", "--quiet", "--depth", "1", "file://"+src, sh)
+
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", "-q", remote).CombinedOutput(); err != nil {
+		t.Fatalf("init bare: %v %s", err, out)
+	}
+
+	p := &Publisher{BaseURL: "http://example.invalid", ProjectID: "g/p", RemoteURL: remote}
+	_, err := p.Publish(context.Background(), PublishRequest{Dir: sh, Branch: "fix/x"})
+	if err == nil || !strings.Contains(err.Error(), "shallow mirror") {
+		t.Fatalf("err = %v", err)
+	}
+}

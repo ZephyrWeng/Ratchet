@@ -250,6 +250,14 @@ agent 模式的工具只有四个，全部限制在沙箱内：
 
 实测（2026-12-03，DeepSeek-V4.1-Flash）：第一轮 diff 上下文被截断，`git apply` 报 `corrupt patch at line 12`；系统回退并把错误原文写进下一轮提示，第二轮应用成功、编译通过、重扫确认目标消失、提交到 `fix/CWE-89-*`，全程 39 秒。**首轮失败是常态**，这也是重试放在外层、而非指望模型一次做对的原因。
 
+### 修复怎么落到仓库
+
+两种模式，见 `mcp-access.md`。若开启服务侧交付，需要 `gitlab` 配置段（`base_url` / `project_id` / `remote_url` / `target_branch` / `token_env`），token 只从环境变量读。
+
+只创建 MR，永不合并——`internal/vcs/gitlab` 的注释和测试都是这么写的。
+
+**仓库镜像不要用 `--depth 1`**：浅仓库无法推送修复分支，`git push` 会被接收端以 `shallow update not allowed` 拒绝，而客户端没有强制开关。发布器会在推送前检测并给出明确错误，而不是把这个失败留到三层之下。
+
 ### 验证级别由配置决定
 
 ```json

@@ -92,6 +92,32 @@ repository "https://github.com/xxx/yyy" not found on the server
 | 任务 `failed`，错误含 `outside the allowed roots` | 扫描网关只允许 `/srv/repos`、`/opt` | 把仓库放到这两个目录下 |
 | 任务 `succeeded` 但 `error` 写着 `1 of 2 engines failed` | 一个引擎挂了，另一份结果仍有效 | 看 `results[].error` 定位 |
 
+## 修完之后补丁去哪了
+
+R5 要求"产出物是可评审的分支/MR，系统不得自动合并"，所以两种交付方式，由部署决定：
+
+| 模式 | 参数 | 产出 | 谁来建 MR |
+| --- | --- | --- | --- |
+| 平台交付（推荐） | `commit_mode: "patch_only"` | `result.diff` 里的完整补丁 | 平台用自己已有的 GitLab 凭据 |
+| 服务交付 | 默认（`branch`）+ 配置 `gitlab.enabled` | 分支已推送，`result.pr_url` | Ratchet 自己调 GitLab API |
+
+用 `patch_only` 时不会有分支：调用方拿到 diff 后自行提交。这种方式下扫描服务不需要持有任何仓库写权限，权限边界更干净。
+
+开启服务交付的配置：
+
+```json
+"gitlab": {
+  "enabled": true,
+  "base_url": "https://gitlab.example.com",
+  "project_id": "group/project",
+  "remote_url": "https://gitlab.example.com/group/project.git",
+  "target_branch": "main",
+  "token_env": "RATCHET_GITLAB_TOKEN"
+}
+```
+
+**一个必须知道的约束**：被扫描的仓库必须是**完整克隆**。用 `--depth 1` 镜像的仓库推不出修复分支（接收端拒绝 `shallow update`，git 客户端没有强制开关），发布阶段会直接报 `the repository is a shallow mirror`。镜像时不要加 `--depth`。
+
 ## 三条安全约定
 
 1. **令牌只单发**。它是进入这台机器的唯一凭证，拿到它就能触发扫描和修复。

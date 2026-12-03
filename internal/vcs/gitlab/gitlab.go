@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"ratchet/internal/fix"
 )
 
 type Publisher struct {
@@ -61,6 +63,15 @@ func (p *Publisher) push(ctx context.Context, dir, branch string) error {
 	bin := p.GitBin
 	if bin == "" {
 		bin = "git"
+	}
+
+	// Pushing from a shallow clone is refused by the receiving end unless it opts
+	// in, and git offers no client flag to force it. A mirror created with
+	// --depth 1 therefore cannot deliver fixes at all; say so plainly instead of
+	// failing with "shallow update not allowed" three layers down.
+	if shallow, err := isShallow(ctx, bin, dir); err == nil && shallow {
+		return fmt.Errorf("publish: the repository is a shallow mirror (--depth 1); " +
+			"mirror it without --depth so fix branches can be pushed")
 	}
 
 	cmd := exec.CommandContext(ctx, bin, "-C", dir, "push", p.RemoteURL, branch)
@@ -142,4 +153,24 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// FixPublisher adapts Publisher to the interface the fix loop depends on, so
+// the wiring exists once rather than in every caller.
+type FixPublisher struct{ P *Publisher }
+
+func (a FixPublisher) Publish(ctx context.Context, req fix.PublishRequest) (fix.PublishResult, error) {
+	res, err := a.P.Publish(ctx, PublishRequest{
+		Dir: req.Dir, Branch: req.Branch, BaseBranch: req.BaseBranch,
+		Title: req.Title, Description: req.Description,
+	})
+	return fix.PublishResult{Pushed: res.Pushed, MRURL: res.MRURL}, err
+}
+
+func isShallow(ctx context.Context, bin, dir string) (bool, error) {
+	out, err := exec.CommandContext(ctx, bin, "-C", dir, "rev-parse", "--is-shallow-repository").Output()
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(out)) == "true", nil
 }
