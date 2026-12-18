@@ -244,6 +244,23 @@ func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
 func newSandbox(cfg config.SandboxConfig) sandbox.Sandbox {
 	if cfg.Type == "netns" {
 		sb := sandbox.Netns{}
+		if cfg.MemLimit != "" {
+			bytes, err := sandbox.ParseQuantity(cfg.MemLimit)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "warning: sandbox mem_limit: %v; running sandbox processes WITHOUT a memory limit\n", err)
+			} else {
+				limit := &sandbox.MemoryLimit{Dir: cfg.CgroupDir, MaxBytes: bytes, SwapBytes: -1}
+				if cfg.SwapLimit != "" {
+					swap, err := sandbox.ParseQuantity(cfg.SwapLimit)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "warning: sandbox swap_limit: %v; swap left untouched\n", err)
+					} else {
+						limit.SwapBytes = swap
+					}
+				}
+				sb.Memory = limit
+			}
+		}
 		// Refuse to start rather than run untrusted builds without the isolation
 		// this mode promises.
 		if err := sb.Preflight(context.Background()); err != nil {

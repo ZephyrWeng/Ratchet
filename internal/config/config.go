@@ -46,6 +46,8 @@ type SandboxConfig struct {
 	Image       string `json:"image"`
 	CPULimit    string `json:"cpu_limit"`
 	MemLimit    string `json:"mem_limit"`
+	SwapLimit   string `json:"swap_limit,omitempty"`
+	CgroupDir   string `json:"cgroup_dir,omitempty"`
 	AllowEgress bool   `json:"allow_egress"`
 }
 
@@ -188,6 +190,14 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 	for _, c := range c.VerifyCommands {
 		if !sandbox.Allowed(sandbox.Command(c)) {
 			return nil, nil, fmt.Errorf("verify command %q is not whitelisted", c)
+		}
+	}
+	for _, q := range []string{c.Sandbox.MemLimit, c.Sandbox.SwapLimit} {
+		if q == "" {
+			continue
+		}
+		if _, err := sandbox.ParseQuantity(q); err != nil {
+			return nil, nil, fmt.Errorf("sandbox memory quantity %q: %w", q, err)
 		}
 	}
 	for name, tc := range c.Toolchains {

@@ -19,6 +19,8 @@ type Netns struct {
 	Inner Sandbox
 	// Unshare is the binary used to enter the namespace. Tests override it.
 	Unshare string
+	// Memory, when set, bounds the whole process tree of every command.
+	Memory *MemoryLimit
 }
 
 func (n Netns) inner() Sandbox {
@@ -44,7 +46,7 @@ func (n Netns) Exec(ctx context.Context, s Session, cmd Cmd) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return runIsolated(ctx, s, cmd, n.command(argv))
+	return runIsolated(ctx, s, cmd, n.command(argv), n.Memory)
 }
 
 // command builds the wrapper: unshare the network, then map the caller to root
@@ -78,10 +80,13 @@ func (n Netns) Preflight(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v: %s", errNoNetworkNamespace, err, out)
 	}
+	if err := n.Memory.Preflight(); err != nil {
+		return err
+	}
 	return nil
 }
 
-func runIsolated(ctx context.Context, s Session, cmd Cmd, argv []string) (Result, error) {
+func runIsolated(ctx context.Context, s Session, cmd Cmd, argv []string, limit *MemoryLimit) (Result, error) {
 	timeout := cmd.Timeout
 	if timeout <= 0 {
 		timeout = 5 * time.Minute
@@ -89,7 +94,7 @@ func runIsolated(ctx context.Context, s Session, cmd Cmd, argv []string) (Result
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	out, err := run(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), argv[0], argv[1:]...)
+	out, err := runLimited(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), limit, argv[0], argv[1:]...)
 	res := Result{Output: out}
 	if runCtx.Err() == context.DeadlineExceeded {
 		res.TimedOut = true

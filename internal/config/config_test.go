@@ -195,3 +195,17 @@ func TestToolchainWithJavaHomeLoads(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestInvalidMemoryQuantityIsRejected(t *testing.T) {
+	cfg := &Config{Sandbox: SandboxConfig{Type: "netns", MemLimit: "abc"}}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("an unparseable mem_limit must be rejected at load")
+	}
+}
+
+func TestValidMemoryQuantitiesLoad(t *testing.T) {
+	cfg := &Config{Sandbox: SandboxConfig{Type: "netns", MemLimit: "900Mi", SwapLimit: "128Mi"}}
+	if _, _, err := cfg.Registry(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

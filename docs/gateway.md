@@ -300,6 +300,35 @@ netns 下两个顺带修掉的坑：`--map-root-user` 让 Java 把 `user.home` �
 
 **中断恢复**：`verifying` / `rescanning` 阶段被打断的修复任务不会自动重跑，转为 `need_human` 并写明原因——否则一次 OOM 会变成"重启→重跑测试→再 OOM"的循环。
 
+### 沙箱内存上限
+
+```json
+"sandbox": {
+  "type": "netns",
+  "mem_limit": "1024Mi",
+  "swap_limit": "128Mi",
+  "cgroup_dir": "/sys/fs/cgroup/system.slice/ratchet.service/sandbox"
+}
+```
+
+`mem_limit` 通过 cgroup v2 的 `memory.max` 限制**整棵命令进程树**（Maven 会 fork surefire 子 JVM，只限制父进程不够）；`swap_limit` 写入 `memory.swap.max`，避免上限被 swap 抵消成磁盘抖动。**设置后应用不上会直接让命令失败**——和网络隔离一样，不静默降级。
+
+**cgroup v2 的委派有两道门**（本地实测才发现的）：
+
+1. 进程只能在它**已经所属**的子树内迁移——所以不能自己建一个 `/sys/fs/cgroup/ratchet-sandbox` 然后把子进程搬进去；必须用 systemd `Delegate=yes` 把服务自己的 cgroup 交出来。
+2. 有成员进程的 cgroup 不能给子树启用控制器——所以再用 `DelegateSubgroup=supervisor` 把服务进程放进子组，unit 本身变成空壳后再 `echo +memory > cgroup.subtree_control`。
+
+部署脚本 `deploy/cgroup-delegate.sh` 一次装好：drop-in（`Delegate=yes` + `DelegateSubgroup=supervisor` + root 的 `ExecStartPre` 开控制器并建、chown `sandbox` 目录）。systemd 重启后会丢掉 `subtree_control`，所以放在 `ExecStartPre=+` 里每次自愈；`memory.max` 是在子组创建后才出现的文件，chown 必须 `-R`。
+
+实测（WebGoat，1.7 GB 宿主机，上限 1 GiB + 128 MiB swap）：
+
+| 验证级别 | 结果 |
+| --- | --- |
+| `mvn_offline_compile`（JDK 25） | ✅ completed，68 秒 |
+| `mvn_offline_test`（423 个测试） | ❌ `need_human`，`verification failed (mvn_offline_test)` |
+
+测试那次 `memory.events` 记录 `max 2421 / oom 1 / oom_kill 1`——**只有沙箱进程被内核杀掉**；20 次独立采样主机 SSH 均正常、available 稳定在 1.3 GB、load 峰值 1.88 后回落。同一条命令在没有上限时曾把整机拖死。
+
 ### 修复怎么落到仓库
 
 两种模式，见 `mcp-access.md`。若开启服务侧交付，需要 `gitlab` 配置段（`base_url` / `project_id` / `remote_url` / `target_branch` / `token_env`），token 只从环境变量读。
