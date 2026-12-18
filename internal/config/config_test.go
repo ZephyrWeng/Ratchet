@@ -181,3 +181,17 @@ func TestVerifyCommandsAcceptWhitelistedValues(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestToolchainNeedsAJavaHome(t *testing.T) {
+	cfg := &Config{Toolchains: map[string]Toolchain{"jdk25": {JavaHome: ""}}}
+	if _, _, err := cfg.Registry(); err == nil {
+		t.Fatal("a toolchain without java_home must be rejected at load")
+	}
+}
+
+func TestToolchainWithJavaHomeLoads(t *testing.T) {
+	cfg := &Config{Toolchains: map[string]Toolchain{"jdk25": {JavaHome: "/opt/jdks/25"}}}
+	if _, _, err := cfg.Registry(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

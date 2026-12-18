@@ -102,12 +102,13 @@ func newFixHarnessWithVerify(t *testing.T, verify []string, planner fix.Planner,
 	})
 	mgr.Register(task.TypeFix, func(ctx context.Context, tk *task.Task) error {
 		return fix.Run(ctx, tk, fix.Deps{
-			Sandbox:   sandbox.Local{},
-			Planner:   planner,
-			Rescanner: rescanner,
-			Publisher: publisher,
-			Git:       scope.ExecGit{},
-			Save:      store.Save,
+			Sandbox:       sandbox.Local{},
+			Planner:       planner,
+			Rescanner:     rescanner,
+			Publisher:     publisher,
+			Git:           scope.ExecGit{},
+			DefaultVerify: verify,
+			Save:          store.Save,
 		})
 	})
 

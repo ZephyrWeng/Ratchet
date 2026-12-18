@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"ratchet/internal/engine"
@@ -48,6 +49,11 @@ type SandboxConfig struct {
 	AllowEgress bool   `json:"allow_egress"`
 }
 
+type Toolchain struct {
+	JavaHome   string `json:"java_home"`
+	PathPrefix string `json:"path_prefix,omitempty"`
+}
+
 type GitLabConfig struct {
 	Enabled      bool   `json:"enabled"`
 	BaseURL      string `json:"base_url"`
@@ -79,10 +85,16 @@ type Config struct {
 	// VerifyCommands is the default set run after a patch. Compile is the cheap
 	// floor; a deployment that trusts its test suite should set mvn_offline_test.
 	VerifyCommands []string `json:"verify_commands,omitempty"`
-	Extensions     []string `json:"extensions"`
-	Workers        int      `json:"workers"`
-	RepoRoot       string   `json:"repo_root"`
-	DataDir        string   `json:"data_dir"`
+
+	// Toolchains are build environments an operator installs on the host. A
+	// repository may name one in .ratchet/project.json; it can never define one,
+	// because a path or a command supplied by the repo would be arbitrary
+	// execution on the server.
+	Toolchains map[string]Toolchain `json:"toolchains,omitempty"`
+	Extensions []string             `json:"extensions"`
+	Workers    int                  `json:"workers"`
+	RepoRoot   string               `json:"repo_root"`
+	DataDir    string               `json:"data_dir"`
 }
 
 // Load reads a config file. An empty path yields the built-in defaults, which
@@ -176,6 +188,11 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 	for _, c := range c.VerifyCommands {
 		if !sandbox.Allowed(sandbox.Command(c)) {
 			return nil, nil, fmt.Errorf("verify command %q is not whitelisted", c)
+		}
+	}
+	for name, tc := range c.Toolchains {
+		if strings.TrimSpace(tc.JavaHome) == "" {
+			return nil, nil, fmt.Errorf("toolchain %q has no java_home", name)
 		}
 	}
 

@@ -9,9 +9,17 @@ import (
 func TestNetnsWrapsCommandsInANamespace(t *testing.T) {
 	n := Netns{Unshare: "/usr/bin/unshare"}
 	got := strings.Join(n.command([]string{"mvn", "-o", "compile"}), " ")
-	want := "/usr/bin/unshare --user --map-root-user --net -- mvn -o compile"
-	if got != want {
-		t.Fatalf("command = %q, want %q", got, want)
+	for _, want := range []string{
+		"/usr/bin/unshare --user --map-root-user --net --",
+		"ip link set lo up",
+		"mvn -o compile",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("command %q is missing %q", got, want)
+		}
+	}
+	if !strings.HasSuffix(got, "sh mvn -o compile") {
+		t.Errorf("argv must be forwarded intact: %q", got)
 	}
 }
 

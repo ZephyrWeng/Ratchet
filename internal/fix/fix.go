@@ -89,7 +89,12 @@ type Deps struct {
 	Rescanner Rescanner
 	Git       scope.GitRunner
 	Publisher Publisher
-	Save      func(*task.Task) error
+	// DefaultVerify is used when neither the request nor the repository names
+	// verify commands.
+	DefaultVerify []string
+	// Toolchains are the build environments a repository may select by name.
+	Toolchains map[string]Toolchain
+	Save       func(*task.Task) error
 }
 
 func Run(ctx context.Context, t *task.Task, d Deps) error {
@@ -125,6 +130,12 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		return save(t)
 	}
 	defer d.Sandbox.Destroy(context.WithoutCancel(ctx), session)
+
+	session, err = applyProject(session, d, t)
+	if err != nil {
+		t.Fail(task.CodeSandboxFailed, err.Error())
+		return save(t)
+	}
 
 	if d.Editor != nil {
 		return runEditor(ctx, t, d, session, target, save)

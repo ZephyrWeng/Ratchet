@@ -54,7 +54,11 @@ func (n Netns) command(argv []string) []string {
 	if bin == "" {
 		bin = "unshare"
 	}
-	return append([]string{bin, "--user", "--map-root-user", "--net", "--"}, argv...)
+	// Loopback starts down in a fresh namespace. Bring it up so tests that bind
+	// 127.0.0.1 still work: it is private to this namespace, so it exposes
+	// nothing outside the sandbox.
+	script := "ip link set lo up 2>/dev/null || true; exec \"$@\""
+	return append([]string{bin, "--user", "--map-root-user", "--net", "--", "sh", "-c", script, "sh"}, argv...)
 }
 
 var errNoNetworkNamespace = errors.New(

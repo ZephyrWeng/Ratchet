@@ -71,6 +71,7 @@ func TestFixPushesBranchAndOpensMergeRequest(t *testing.T) {
 	tk := &task.Task{
 		ID: "fix_publish", Type: task.TypeFix, RepoDir: repo, Ref: sha,
 		VulnID: id, Target: &target, MaxIterations: 2, CommitMode: "branch",
+		VerifyCommands: []string{"git_rev_parse"},
 		PRTargetBranch: "main",
 	}
 

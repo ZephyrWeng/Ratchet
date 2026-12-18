@@ -101,6 +101,7 @@ type app struct {
 	git         scope.GitRunner
 	exts        []string
 	verifyCmds  []string
+	toolchains  map[string]fix.Toolchain
 	sbx         sandbox.Sandbox
 	pub         fix.Publisher
 	editor      fix.Editor
@@ -155,6 +156,10 @@ func newApp(dataDir, configPath string) (*app, error) {
 		a.rescan = adapter
 	}
 	a.verifyCmds = cfg.VerifyCommands
+	a.toolchains = make(map[string]fix.Toolchain, len(cfg.Toolchains))
+	for name, tc := range cfg.Toolchains {
+		a.toolchains[name] = fix.Toolchain{JavaHome: tc.JavaHome, PathPrefix: tc.PathPrefix}
+	}
 	// Agent mode lets the model edit files through tools instead of returning a
 	// diff. Off by default: it costs more turns and needs a sandbox that a model
 	// can safely write to.
@@ -204,13 +209,15 @@ func newApp(dataDir, configPath string) (*app, error) {
 
 	a.mgr.Register(task.TypeFix, func(ctx context.Context, t *task.Task) error {
 		return fix.Run(ctx, t, fix.Deps{
-			Sandbox:   a.sbx,
-			Editor:    a.editor,
-			Planner:   plannerFromEnv(),
-			Rescanner: a.rescannerFor(t),
-			Publisher: a.pub,
-			Git:       a.git,
-			Save:      a.store.Save,
+			Sandbox:       a.sbx,
+			Editor:        a.editor,
+			Planner:       plannerFromEnv(),
+			Rescanner:     a.rescannerFor(t),
+			Publisher:     a.pub,
+			Git:           a.git,
+			DefaultVerify: a.verifyCmds,
+			Toolchains:    a.toolchains,
+			Save:          a.store.Save,
 		})
 	})
 	return a, nil
@@ -364,7 +371,6 @@ func cmdServe(args []string) int {
 	server := mcpserver.New(mcpserver.Config{
 		Manager: a.mgr, Registry: a.reg, Store: a.store,
 		RepoRoot: *repoRoot, Extensions: a.exts, Version: version,
-		VerifyCommands: a.verifyCmds,
 	})
 
 	if *httpAddr == "" {

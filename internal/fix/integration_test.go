@@ -176,6 +176,7 @@ func TestEndToEndFixClosesTheLoop(t *testing.T) {
 	tk := &task.Task{
 		ID: "fix_e2e", Type: task.TypeFix, RepoDir: repo, Ref: sha,
 		VulnID: id, Target: &target, MaxIterations: 2, CommitMode: "branch",
+		VerifyCommands: []string{"git_rev_parse"},
 	}
 
 	pub := &fakePublisher{url: "https://gitlab.example.com/grp/proj/-/merge_requests/1"}
@@ -242,7 +243,8 @@ func TestEndToEndFixRefusesPatchThatDoesNotHelp(t *testing.T) {
 
 	tk := &task.Task{
 		ID: "fix_noop", Type: task.TypeFix, RepoDir: repo, Ref: sha,
-		VulnID: id, MaxIterations: 2, CommitMode: "branch", Target: &target,
+		VulnID: id, MaxIterations: 2, CommitMode: "branch",
+		VerifyCommands: []string{"git_rev_parse"}, Target: &target,
 	}
 
 	// The planner returns a patch that changes nothing relevant, so the scanner

@@ -20,14 +20,12 @@ import (
 )
 
 type Config struct {
-	Manager  *task.Manager
-	Registry *engine.Registry
-	Store    task.Store
-	RepoRoot string
-	// VerifyCommands overrides the compile-only default for fix tasks.
-	VerifyCommands []string
-	Extensions     []string
-	Version        string
+	Manager    *task.Manager
+	Registry   *engine.Registry
+	Store      task.Store
+	RepoRoot   string
+	Extensions []string
+	Version    string
 }
 
 type handlers struct {

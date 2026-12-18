@@ -81,7 +81,6 @@ func serveHarnessWith(t *testing.T, store task.Store, reg *engine.Registry, mgr 
 
 	server := mcpserver.New(mcpserver.Config{
 		Manager: mgr, Registry: reg, Store: store, Version: "test",
-		VerifyCommands: verify,
 	})
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, serverTransport) }()

@@ -108,13 +108,9 @@ func (h *handlers) fixVulnerability(_ context.Context, _ *mcp.CallToolRequest, i
 			fmt.Sprintf("ref %q must be a commit SHA, not a branch or tag", in.Ref)), nil
 	}
 
+	// An empty list is resolved later, after the repository's own declaration
+	// and the deployment default have had their say (see fix.applyProject).
 	verify := in.VerifyCommands
-	if len(verify) == 0 {
-		verify = h.cfg.VerifyCommands
-	}
-	if len(verify) == 0 {
-		verify = []string{string(sandbox.CmdMavenOfflineCompile)}
-	}
 	for _, v := range verify {
 		if !sandbox.Allowed(sandbox.Command(v)) {
 			return nil, fixError(task.CodeVerifyFailed,
