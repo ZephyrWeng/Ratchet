@@ -273,6 +273,33 @@ apparmor_parser -r /etc/apparmor.d/ratchet-userns
 
 **它不隔离什么**：磁盘。沙箱里依然是宿主机文件系统，能读到服务账户有权限的一切。要连文件系统一起隔离，用 `internal/sandbox/k8s`（尚未在本项目环境中验证）。
 
+### 每项目的编译环境
+
+不同项目要不同 JDK。运维在服务端登记 toolchain，仓库只能**按名字选**：
+
+```json
+// 服务端 engines.json
+"toolchains": {
+  "jdk17": { "java_home": "/opt/jdks/17" },
+  "jdk25": { "java_home": "/opt/jdks/25" }
+}
+```
+
+```json
+// 仓库内 .ratchet/project.json（随代码评审）
+{ "toolchain": "jdk25", "verify": ["mvn_offline_compile"] }
+```
+
+校验优先级：**单次请求的 `verify_commands` > 仓库声明 > 部署默认 `verify_commands` > `mvn_offline_compile`**。声明未知 toolchain、不在白名单的命令、非法 JSON 都会让任务以明确错误失败。
+
+实测（WebGoat，pom 要求 release 25）：JDK 17 时代 `mvn compile` 直接 `release version 25 not supported`，修复完全无法验证；配 `jdk25` 后 netns 里编译验证通过，整链接 completed。
+
+netns 下两个顺带修掉的坑：`--map-root-user` 让 Java 把 `user.home` 解析成 `/root`（Maven 找不到仓库）→ 注入 `JAVA_TOOL_OPTIONS=-Duser.home=<真实 HOME>`；新命名空间 `lo` 默认 down → 命令前置 `ip link set lo up`。
+
+**内存提醒**：WebGoat 的 423 个测试离线跑通（195s、0 失败），但在 1.7 GB 的机器上把整机拖死；该宿主机现在加了 2 GB swap，且 WebGoat 的声明改成编译级。把验证切到测试级前先确认宿主机内存 ≥ 项目测试所需（建议 ≥ 4 GB）或加 swap。
+
+**中断恢复**：`verifying` / `rescanning` 阶段被打断的修复任务不会自动重跑，转为 `need_human` 并写明原因——否则一次 OOM 会变成"重启→重跑测试→再 OOM"的循环。
+
 ### 修复怎么落到仓库
 
 两种模式，见 `mcp-access.md`。若开启服务侧交付，需要 `gitlab` 配置段（`base_url` / `project_id` / `remote_url` / `target_branch` / `token_env`），token 只从环境变量读。

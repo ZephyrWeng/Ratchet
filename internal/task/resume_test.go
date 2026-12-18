@@ -80,6 +80,8 @@ func TestRecoverRequeuesInterruptedWork(t *testing.T) {
 		{ID: "scanning", Type: TypeScan, State: StateScanning},
 		{ID: "done", Type: TypeScan, State: StateCompleted},
 		{ID: "committing", Type: TypeFix, State: StateCommitting},
+		{ID: "verifying", Type: TypeFix, State: StateVerifying},
+		{ID: "rescanning", Type: TypeFix, State: StateRescanning},
 	}
 	for _, tk := range tasks {
 		if err := store.Save(tk); err != nil {
@@ -107,6 +109,16 @@ func TestRecoverRequeuesInterruptedWork(t *testing.T) {
 	}
 	if committing.ErrorCode != CodeInternal {
 		t.Errorf("error code = %s", committing.ErrorCode)
+	}
+
+	for _, id := range []string{"verifying", "rescanning"} {
+		tk, _ := store.Get(id)
+		if tk.State != StateNeedHuman {
+			t.Errorf("%s: state = %s, want need_human (must not be re-run automatically)", id, tk.State)
+		}
+		if tk.Result == nil || tk.Result.Reason == "" {
+			t.Errorf("%s: no reason recorded for the interruption", id)
+		}
 	}
 }
 

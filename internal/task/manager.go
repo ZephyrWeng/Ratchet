@@ -234,6 +234,27 @@ func (m *Manager) Recover(ctx context.Context) (int, error) {
 			continue
 		}
 
+		// A fix interrupted while verifying or rescanning has already edited the
+		// sandbox. Re-running the verification can be the most expensive thing
+		// the service does (WebGoat's suite on a small host took the machine
+		// down), and retrying it automatically turns one crash into a loop.
+		// Someone has to look before it runs again.
+		if t.Type == TypeFix && (t.State == StateVerifying || t.State == StateRescanning) {
+			reason := "interrupted during " + string(t.State) + "; check the workspace and re-run manually"
+			if t.Result == nil {
+				t.Result = &FixResult{}
+			}
+			t.Result.Reason = reason
+			t.Log("warn", "recover", reason)
+			if err := t.Transition(StateNeedHuman); err != nil {
+				t.Fail(CodeInternal, reason)
+			}
+			if err := m.store.Save(t); err != nil {
+				return recovered, err
+			}
+			continue
+		}
+
 		t.State = StateQueued
 		t.Log("warn", "recover", "requeued after restart (was "+string(previous)+")")
 		if err := m.store.Save(t); err != nil {
