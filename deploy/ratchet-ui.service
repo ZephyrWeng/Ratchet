@@ -1,0 +1,12 @@
+[Unit]
+Description=Ratchet read-only audit UI
+After=ratchet.service
+
+[Service]
+User=ratchet
+EnvironmentFile=/etc/ratchet.env
+ExecStart=/usr/local/bin/ratchet ui --data /var/lib/ratchet --addr 0.0.0.0:18091
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

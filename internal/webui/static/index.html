@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratchet · 沙箱执行审计台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <div class="title">Ratchet 审计台</div>
+      <div class="sub">沙箱执行全过程 · 每一步都有据可查</div>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar">
+    <input id="search" class="search" type="search" placeholder="搜索仓库 / 任务 / CWE…" autocomplete="off">
+    <div id="list" class="list"><div class="empty small">加载中…</div></div>
+  </aside>
+  <section class="detail" id="detail">
+    <div class="empty">
+      <div class="empty-title">选择一个任务</div>
+      <div class="empty-sub">左侧列出每次扫描与修复；点开可以看到沙箱里逐步发生了什么、留下了什么证据。</div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  只读视图 · 数据来自任务库（每次状态变化、每条日志都随任务落盘）· 不提供任何写入或控制入口
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

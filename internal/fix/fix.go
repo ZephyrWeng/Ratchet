@@ -94,7 +94,10 @@ type Deps struct {
 	DefaultVerify []string
 	// Toolchains are the build environments a repository may select by name.
 	Toolchains map[string]Toolchain
-	Save       func(*task.Task) error
+	// SandboxProfile describes the isolation in force, recorded once per task
+	// so an audit trail can state what a command actually ran inside.
+	SandboxProfile string
+	Save           func(*task.Task) error
 }
 
 func Run(ctx context.Context, t *task.Task, d Deps) error {
@@ -120,6 +123,9 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		return save(t)
 	}
 	t.Log("info", "preparing", "sandbox at "+shortSHA(t.Ref))
+	if d.SandboxProfile != "" {
+		t.Log("info", "preparing", "isolation: "+d.SandboxProfile)
+	}
 	if err := save(t); err != nil {
 		return err
 	}
@@ -378,6 +384,9 @@ func commit(ctx context.Context, t *task.Task, d Deps, session sandbox.Session, 
 		result.CommitSHA = strings.TrimSpace(res.Output)
 	}
 	result.Branch = branch
+	if result.CommitSHA != "" {
+		t.Log("info", "committing", "commit "+shortSHA(result.CommitSHA))
+	}
 	result.Reason = "no publisher configured: commit stayed inside the sandbox"
 
 	if d.Publisher != nil {
@@ -608,17 +617,20 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 		return err
 	}
 	for _, cmd := range t.VerifyCommands {
+		started := time.Now()
 		res, err := d.Sandbox.Exec(ctx, session, sandbox.Cmd{Kind: sandbox.Command(cmd), Timeout: 10 * time.Minute})
 		if err != nil {
 			t.Fail(task.CodeSandboxFailed, err.Error())
 			return save(t)
 		}
+		elapsed := time.Since(started).Seconds()
 		if res.TimedOut {
 			if err := t.Transition(task.StateNeedHuman); err != nil {
 				t.Fail(task.CodeInternal, err.Error())
 				return save(t)
 			}
 			t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "verify timed out: " + cmd}
+			t.Log("warn", "verifying", fmt.Sprintf("%s timed out after %.1fs", cmd, elapsed))
 			return save(t)
 		}
 		if res.ExitCode != 0 {
@@ -628,9 +640,10 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 			}
 			t.Result = &task.FixResult{Iterations: 1, Diff: diff,
 				Reason: "verification failed (" + cmd + "): " + tail(res.Output, 1500)}
-			t.Log("warn", "verifying", "failed: "+cmd)
+			t.Log("warn", "verifying", fmt.Sprintf("%s exit %d in %.1fs", cmd, res.ExitCode, elapsed))
 			return save(t)
 		}
+		t.Log("info", "verifying", fmt.Sprintf("%s exit 0 in %.1fs", cmd, elapsed))
 	}
 
 	if err := t.Transition(task.StateRescanning); err != nil {
@@ -653,6 +666,7 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 		}
 		switch {
 		case rc.TargetPresent:
+			t.Log("warn", "rescanning", "target vulnerability is still reported")
 			if err := t.Transition(task.StateNeedHuman); err != nil {
 				t.Fail(task.CodeInternal, err.Error())
 				return save(t)
@@ -660,6 +674,7 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 			t.Result = &task.FixResult{Iterations: 1, Diff: diff, Reason: "vulnerability is still present after the agent's edit"}
 			return save(t)
 		case len(rc.Introduced) > 0:
+			t.Log("warn", "rescanning", fmt.Sprintf("introduced %d new finding(s)", len(rc.Introduced)))
 			if err := t.Transition(task.StateNeedHuman); err != nil {
 				t.Fail(task.CodeInternal, err.Error())
 				return save(t)
@@ -668,6 +683,7 @@ func runEditor(ctx context.Context, t *task.Task, d Deps, session sandbox.Sessio
 				Reason: fmt.Sprintf("the edit introduced %d new finding(s)", len(rc.Introduced))}
 			return save(t)
 		}
+		t.Log("info", "rescanning", "clean: target absent, no new findings")
 	}
 
 	if note != "" {

@@ -56,6 +56,8 @@ func run(args []string) int {
 		return cmdScan(args[1:])
 	case "tasks":
 		return cmdTasks(args[1:])
+	case "ui":
+		return cmdUI(args[1:])
 	case "resume":
 		return cmdResume(args[1:])
 	case "version", "-v", "--version":
@@ -83,6 +85,9 @@ func usage() {
   ratchet tasks [--data DIR]
       List persisted tasks, newest first.
 
+  ratchet ui [--data DIR] [--addr ADDR] [--password-env VAR]
+      Serve the read-only audit UI over the task store (default 127.0.0.1:18091).
+
   ratchet resume <task_id> [--data DIR] [--config FILE]
       Re-run a task, refusing when the repository or scope changed since it ran.
 
@@ -102,6 +107,7 @@ type app struct {
 	exts        []string
 	verifyCmds  []string
 	toolchains  map[string]fix.Toolchain
+	sandboxDesc string
 	sbx         sandbox.Sandbox
 	pub         fix.Publisher
 	editor      fix.Editor
@@ -134,16 +140,17 @@ func newApp(dataDir, configPath string) (*app, error) {
 	}
 
 	a := &app{
-		store:  store,
-		reg:    reg,
-		names:  names,
-		mgr:    task.NewManager(store, 256),
-		git:    scope.ExecGit{},
-		exts:   cfg.ExtensionsOrDefault(),
-		sbx:    newSandbox(cfg.Sandbox),
-		pub:    newPublisher(cfg.GitLab),
-		close:  closeStore,
-		shared: shared,
+		store:       store,
+		reg:         reg,
+		names:       names,
+		mgr:         task.NewManager(store, 256),
+		git:         scope.ExecGit{},
+		exts:        cfg.ExtensionsOrDefault(),
+		sbx:         newSandbox(cfg.Sandbox),
+		sandboxDesc: describeSandbox(cfg.Sandbox),
+		pub:         newPublisher(cfg.GitLab),
+		close:       closeStore,
+		shared:      shared,
 	}
 	if queue != nil {
 		a.mgr.SetQueue(queue)
@@ -209,15 +216,16 @@ func newApp(dataDir, configPath string) (*app, error) {
 
 	a.mgr.Register(task.TypeFix, func(ctx context.Context, t *task.Task) error {
 		return fix.Run(ctx, t, fix.Deps{
-			Sandbox:       a.sbx,
-			Editor:        a.editor,
-			Planner:       plannerFromEnv(),
-			Rescanner:     a.rescannerFor(t),
-			Publisher:     a.pub,
-			Git:           a.git,
-			DefaultVerify: a.verifyCmds,
-			Toolchains:    a.toolchains,
-			Save:          a.store.Save,
+			Sandbox:        a.sbx,
+			Editor:         a.editor,
+			Planner:        plannerFromEnv(),
+			Rescanner:      a.rescannerFor(t),
+			Publisher:      a.pub,
+			Git:            a.git,
+			DefaultVerify:  a.verifyCmds,
+			Toolchains:     a.toolchains,
+			SandboxProfile: a.sandboxDesc,
+			Save:           a.store.Save,
 		})
 	})
 	return a, nil
@@ -673,4 +681,30 @@ func isLoopback(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// describeSandbox renders the isolation in force as recorded on every fix
+// task, so an audit trail states what a command actually ran inside.
+func describeSandbox(cfg config.SandboxConfig) string {
+	switch cfg.Type {
+	case "netns":
+		parts := []string{"netns (no network)"}
+		if cfg.MemLimit != "" {
+			parts = append(parts, "mem "+cfg.MemLimit)
+		}
+		if cfg.SwapLimit != "" && cfg.MemLimit != "" {
+			parts = append(parts, "swap "+cfg.SwapLimit)
+		}
+		if cfg.CPULimit != "" {
+			parts = append(parts, "cpu "+cfg.CPULimit)
+		}
+		if cfg.MemLimit != "" || cfg.CPULimit != "" {
+			parts = append(parts, "cgroup v2")
+		}
+		return strings.Join(parts, " · ")
+	case "k8s":
+		return "k8s namespace " + cfg.Namespace
+	default:
+		return "local (file isolation only; no network or memory cap)"
+	}
 }

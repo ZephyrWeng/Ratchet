@@ -358,6 +358,29 @@ netns 下两个顺带修掉的坑：`--map-root-user` 让 Java 把 `user.home` �
 | 本地 `semgrep` / `trivy` | 重扫 | 重扫报错，转 `need_human` |
 | git 身份（`GIT_AUTHOR_*`） | 提交补丁 | `commit: Author identity unknown` |
 
+### 审计界面（只读）
+
+每次扫描/修复都会把状态、日志、补丁、结果写进任务库（`/var/lib/ratchet/tasks/*.json`）。`ratchet ui` 把同样的数据渲染成一个只读页面，答辩或复盘时可直接展示"沙箱里每一步发生了什么、留下了什么证据"：
+
+```
+ratchet ui --data /var/lib/ratchet --addr 0.0.0.0:18091
+```
+
+- 认证：环境变量 `RATCHET_UI_PASSWORD`，HTTP Basic（用户名任意，密码即该值）；为空时打印警告并裸奔。
+- 页面：左侧任务列表（按时间倒序、可搜索），右侧任务详情——**时间线五步**（准备沙箱 → 生成补丁 → 验证 → 重扫 → 提交），每步带发生时刻、耗时、日志原文；下方是目标漏洞、执行环境（隔离模式、toolchain、验证命令）、补丁 diff（着色）、结果（分支/commit/MR/原因）与**原始任务 JSON**。
+- 接口：`GET /api/tasks`、`GET /api/tasks/{id}`，全部只读，无任何控制/写入端点；带 CSP 与 nosniff。
+- 部署：`deploy/ratchet-ui.service`（`User=ratchet`，`EnvironmentFile=/etc/ratchet.env`）。
+
+界面上的"每一步"不是拼出来的，是**修复流程写进任务的日志**（`task.Logs`，每次状态变化都随任务落盘）：
+
+| 步骤 | 日志证据（示例） |
+| --- | --- |
+| 准备沙箱 | `sandbox at 659a44c2` · `isolation: netns (no network) · mem 1024Mi · swap 128Mi · cpu 1 · cgroup v2` · `toolchain jdk25` |
+| 生成补丁 | `edited [src/.../SqlInjectionLesson5a.java]`（界面再算补丁规模 N 文件 +a/-d） |
+| 验证 | `mvn_offline_compile exit 0 in 11.5s` 或 `failed: ...` 带退出码与耗时 |
+| 重扫 | `clean: target absent, no new findings` 或 `target vulnerability is still reported` |
+| 提交 | `commit 2d7f9e66` · `branch fix/CWE-89-e98ef820` · `merge request <url>` |
+
 ## 安全边界
 
 - **token 是唯一门槛**，服务直接暴露在公网 28089。务必在阿里云安全组把来源限定到团队出口 IP；不要 `0.0.0.0/0`。
