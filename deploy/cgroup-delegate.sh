@@ -1,6 +1,6 @@
 #!/bin/bash
 # Delegate a cgroup v2 subtree to the ratchet service so the sandbox can cap
-# the memory of each command tree without running as root.
+# the memory and CPU of each command tree without running as root.
 #
 #   deploy/cgroup-delegate.sh [user]
 #
@@ -24,7 +24,7 @@ cat > "$DROPIN" <<CONF
 [Service]
 Delegate=yes
 DelegateSubgroup=supervisor
-ExecStartPre=+/bin/sh -c 'echo +memory > /sys/fs/cgroup/system.slice/cgroup.subtree_control; echo +memory > /sys/fs/cgroup/system.slice/ratchet.service/cgroup.subtree_control; mkdir -p /sys/fs/cgroup/system.slice/ratchet.service/sandbox; chown -R ${USER_NAME}:${USER_NAME} /sys/fs/cgroup/system.slice/ratchet.service/sandbox'
+ExecStartPre=+/bin/sh -c 'echo '+memory +cpu' > /sys/fs/cgroup/system.slice/cgroup.subtree_control; echo '+memory +cpu' > /sys/fs/cgroup/system.slice/ratchet.service/cgroup.subtree_control; mkdir -p /sys/fs/cgroup/system.slice/ratchet.service/sandbox; chown -R ${USER_NAME}:${USER_NAME} /sys/fs/cgroup/system.slice/ratchet.service/sandbox'
 CONF
 
 systemctl daemon-reload

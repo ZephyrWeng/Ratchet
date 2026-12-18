@@ -200,6 +200,11 @@ func (c *Config) Registry() (*engine.Registry, []string, error) {
 			return nil, nil, fmt.Errorf("sandbox memory quantity %q: %w", q, err)
 		}
 	}
+	if c.Sandbox.CPULimit != "" && c.Sandbox.Type != "k8s" {
+		if _, err := sandbox.ParseCPU(c.Sandbox.CPULimit); err != nil {
+			return nil, nil, fmt.Errorf("sandbox cpu quantity %q: %w", c.Sandbox.CPULimit, err)
+		}
+	}
 	for name, tc := range c.Toolchains {
 		if strings.TrimSpace(tc.JavaHome) == "" {
 			return nil, nil, fmt.Errorf("toolchain %q has no java_home", name)

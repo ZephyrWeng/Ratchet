@@ -27,14 +27,14 @@ func TestParseQuantity(t *testing.T) {
 	}
 }
 
-func TestMemoryLimitWritesLimitsAndJoins(t *testing.T) {
+func TestLimitsWritesLimitsAndJoins(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"memory.max", "memory.swap.max", "cgroup.procs"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("max\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	m := &MemoryLimit{Dir: dir, MaxBytes: 900 << 20, SwapBytes: 128 << 20}
+	m := &Limits{Dir: dir, MaxBytes: 900 << 20, SwapBytes: 128 << 20}
 
 	if err := m.prepare(); err != nil {
 		t.Fatalf("prepare: %v", err)
@@ -57,14 +57,14 @@ func TestMemoryLimitWritesLimitsAndJoins(t *testing.T) {
 	}
 }
 
-func TestMemoryLimitZeroSwapIsWritten(t *testing.T) {
+func TestLimitsZeroSwapIsWritten(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"memory.max", "memory.swap.max"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("max\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	m := &MemoryLimit{Dir: dir, MaxBytes: 512 << 20, SwapBytes: 0}
+	m := &Limits{Dir: dir, MaxBytes: 512 << 20, SwapBytes: 0}
 	if err := m.prepare(); err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +74,8 @@ func TestMemoryLimitZeroSwapIsWritten(t *testing.T) {
 	}
 }
 
-func TestMemoryLimitDisabledWhenZero(t *testing.T) {
-	m := &MemoryLimit{Dir: "/nonexistent", MaxBytes: 0}
+func TestLimitsDisabledWhenZero(t *testing.T) {
+	m := &Limits{Dir: "/nonexistent", MaxBytes: 0}
 	if err := m.prepare(); err != nil {
 		t.Fatalf("disabled limit must not touch the filesystem: %v", err)
 	}
@@ -84,14 +84,14 @@ func TestMemoryLimitDisabledWhenZero(t *testing.T) {
 	}
 }
 
-func TestMemoryLimitPreflightReportsMissingCgroup(t *testing.T) {
-	m := &MemoryLimit{Dir: filepath.Join(t.TempDir(), "missing"), MaxBytes: 1 << 20}
+func TestLimitsPreflightReportsMissingCgroup(t *testing.T) {
+	m := &Limits{Dir: filepath.Join(t.TempDir(), "missing"), MaxBytes: 1 << 20}
 	if err := m.Preflight(); err == nil || !strings.Contains(err.Error(), "delegated cgroup") {
 		t.Fatalf("err = %v, want a hint about the delegated cgroup", err)
 	}
 }
 
-func TestMemoryLimitPreflightRejectsReadOnlyFile(t *testing.T) {
+func TestLimitsPreflightRejectsReadOnlyFile(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores file permissions")
 	}
@@ -101,8 +101,43 @@ func TestMemoryLimitPreflightRejectsReadOnlyFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m := &MemoryLimit{Dir: dir, MaxBytes: 1 << 20}
+	m := &Limits{Dir: dir, MaxBytes: 1 << 20}
 	if err := m.Preflight(); err == nil || !strings.Contains(err.Error(), "not writable") {
 		t.Fatalf("err = %v, want not writable", err)
+	}
+}
+
+func TestParseCPUReadsCoresAndMillicores(t *testing.T) {
+	cases := map[string]int64{
+		"1":    100000,
+		"1.5":  150000,
+		"500m": 50000,
+		"2":    200000,
+	}
+	for in, want := range cases {
+		got, err := ParseCPU(in)
+		if err != nil || got != want {
+			t.Errorf("ParseCPU(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "abc", "0", "-1"} {
+		if _, err := ParseCPU(bad); err == nil {
+			t.Errorf("ParseCPU(%q) should fail", bad)
+		}
+	}
+}
+
+func TestLimitsWritesCPUMaxWhenSet(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"memory.max", "memory.swap.max", "cpu.max"} {
+		os.WriteFile(filepath.Join(dir, name), []byte("max\n"), 0o644)
+	}
+	m := &Limits{Dir: dir, MaxBytes: 512 << 20, SwapBytes: -1, CPUQuota: 100000}
+	if err := m.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	cpu, _ := os.ReadFile(filepath.Join(dir, "cpu.max"))
+	if strings.TrimSpace(string(cpu)) != "100000 100000" {
+		t.Errorf("cpu.max = %q", cpu)
 	}
 }

@@ -244,21 +244,34 @@ func (a *app) rescannerFor(t *task.Task) fix.Rescanner {
 func newSandbox(cfg config.SandboxConfig) sandbox.Sandbox {
 	if cfg.Type == "netns" {
 		sb := sandbox.Netns{}
-		if cfg.MemLimit != "" {
-			bytes, err := sandbox.ParseQuantity(cfg.MemLimit)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "warning: sandbox mem_limit: %v; running sandbox processes WITHOUT a memory limit\n", err)
-			} else {
-				limit := &sandbox.MemoryLimit{Dir: cfg.CgroupDir, MaxBytes: bytes, SwapBytes: -1}
-				if cfg.SwapLimit != "" {
-					swap, err := sandbox.ParseQuantity(cfg.SwapLimit)
-					if err != nil {
-						fmt.Fprintf(os.Stderr, "warning: sandbox swap_limit: %v; swap left untouched\n", err)
-					} else {
-						limit.SwapBytes = swap
-					}
+		if cfg.MemLimit != "" || cfg.CPULimit != "" {
+			limit := &sandbox.Limits{Dir: cfg.CgroupDir, SwapBytes: -1}
+			if cfg.MemLimit != "" {
+				bytes, err := sandbox.ParseQuantity(cfg.MemLimit)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "warning: sandbox mem_limit: %v; running sandbox processes WITHOUT a memory limit\n", err)
+				} else {
+					limit.MaxBytes = bytes
 				}
-				sb.Memory = limit
+			}
+			if cfg.SwapLimit != "" && limit.MaxBytes > 0 {
+				swap, err := sandbox.ParseQuantity(cfg.SwapLimit)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "warning: sandbox swap_limit: %v; swap left untouched\n", err)
+				} else {
+					limit.SwapBytes = swap
+				}
+			}
+			if cfg.CPULimit != "" {
+				parsed, err := sandbox.ParseCPU(cfg.CPULimit)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "warning: sandbox cpu_limit: %v; running sandbox processes WITHOUT a cpu limit\n", err)
+				} else {
+					limit.CPUQuota = parsed
+				}
+			}
+			if limit.MaxBytes > 0 || limit.CPUQuota > 0 {
+				sb.Limits = limit
 			}
 		}
 		// Refuse to start rather than run untrusted builds without the isolation
