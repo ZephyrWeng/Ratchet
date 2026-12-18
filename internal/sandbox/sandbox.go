@@ -7,6 +7,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -70,7 +71,12 @@ type Cmd struct {
 
 type Result struct {
 	ExitCode int
+	// Output is stdout followed by stderr, kept for callers that only need the
+	// combined text. Stdout and Stderr are the streams separately, both for
+	// error messages and for the command audit trail.
 	Output   string
+	Stdout   string
+	Stderr   string
 	TimedOut bool
 }
 
@@ -135,8 +141,8 @@ func (Local) Exec(ctx context.Context, s Session, cmd Cmd) (Result, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	out, err := run(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), argv[0], argv[1:]...)
-	res := Result{Output: out}
+	stdout, stderr, err := runSep(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), argv[0], argv[1:]...)
+	res := Result{Output: stdout + stderr, Stdout: stdout, Stderr: stderr}
 	if runCtx.Err() == context.DeadlineExceeded {
 		res.TimedOut = true
 		res.ExitCode = -1
@@ -241,4 +247,21 @@ func run(ctx context.Context, dir string, env []string, stdin []byte, name strin
 	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// runSep is run() with the two streams captured separately. Output stays the
+// concatenation so a caller that only needs the combined text is unaffected.
+func runSep(ctx context.Context, dir string, env []string, stdin []byte, name string, args ...string) (string, string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Env, env...)
+	if stdin != nil {
+		cmd.Stdin = strings.NewReader(string(stdin))
+	}
+	var out, errBuf bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errBuf
+	err := cmd.Run()
+	return out.String(), errBuf.String(), err
 }

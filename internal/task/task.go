@@ -158,6 +158,9 @@ type Task struct {
 	ErrorMsg  string     `json:"error_msg,omitempty"`
 	Progress  int        `json:"progress"`
 	Logs      []LogEntry `json:"logs,omitempty"`
+	// Commands is the per-command audit table: every sandbox command with its
+	// argv, exit code and the stdout/stderr it printed.
+	Commands []CommandRecord `json:"commands,omitempty"`
 
 	Resolution *scope.Resolution  `json:"resolution,omitempty"`
 	Findings   []vuln.Finding     `json:"findings,omitempty"`

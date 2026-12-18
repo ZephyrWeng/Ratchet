@@ -94,8 +94,8 @@ func runIsolated(ctx context.Context, s Session, cmd Cmd, argv []string, limit *
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	out, err := runLimited(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), limit, argv[0], argv[1:]...)
-	res := Result{Output: out}
+	streams, err := runLimited(runCtx, s.Dir, s.Env, []byte(cmd.Stdin), limit, argv[0], argv[1:]...)
+	res := Result{Output: streams.stdout + streams.stderr, Stdout: streams.stdout, Stderr: streams.stderr}
 	if runCtx.Err() == context.DeadlineExceeded {
 		res.TimedOut = true
 		res.ExitCode = -1

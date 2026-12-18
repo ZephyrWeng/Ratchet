@@ -210,6 +210,22 @@ func TestEndToEndFixClosesTheLoop(t *testing.T) {
 		t.Errorf("MR body must carry the evidence: %s", pub.got.Description)
 	}
 
+	// The command audit table must hold what the real sandbox printed.
+	var sawRevParse, sawVerify bool
+	for _, c := range tk.Commands {
+		if c.Kind == string(sandbox.CmdGitRevParse) && c.ExitCode == 0 && strings.TrimSpace(c.Stdout) != "" {
+			if c.Stage == "verifying" {
+				sawVerify = true
+			}
+			if c.Stage == "committing" {
+				sawRevParse = true
+			}
+		}
+	}
+	if len(tk.Commands) == 0 || !sawRevParse || !sawVerify {
+		t.Errorf("command audit table is missing sandbox output: %+v", tk.Commands)
+	}
+
 	// The patch must have been reverted in the source repo: the sandbox is a
 	// clone, so the real checkout stays untouched until a human merges the MR.
 	original, _ := os.ReadFile(filepath.Join(repo, "src", "A.java"))

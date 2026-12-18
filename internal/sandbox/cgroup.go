@@ -138,14 +138,22 @@ func ParseQuantity(s string) (int64, error) {
 	return v * mult, nil
 }
 
-// runLimited is run() with the process tree placed in the memory cgroup.
+// streams carries what a command printed on each channel.
+type streams struct {
+	stdout string
+	stderr string
+}
+
+// runLimited is run() with the process tree placed in the memory cgroup and
+// its two output streams kept apart.
 func runLimited(ctx context.Context, dir string, env []string, stdin []byte,
-	limit *Limits, name string, args ...string) (string, error) {
+	limit *Limits, name string, args ...string) (*streams, error) {
 	if !limit.enabled() {
-		return run(ctx, dir, env, stdin, name, args...)
+		out, errOut, err := runSep(ctx, dir, env, stdin, name, args...)
+		return &streams{stdout: out, stderr: errOut}, err
 	}
 	if err := limit.prepare(); err != nil {
-		return "", err
+		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
@@ -154,19 +162,19 @@ func runLimited(ctx context.Context, dir string, env []string, stdin []byte,
 	if stdin != nil {
 		cmd.Stdin = strings.NewReader(string(stdin))
 	}
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	var out, errBuf bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errBuf
 	if err := cmd.Start(); err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := limit.join(cmd.Process.Pid); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return buf.String(), err
+		return &streams{stdout: out.String(), stderr: errBuf.String()}, err
 	}
 	err := cmd.Wait()
-	return buf.String(), err
+	return &streams{stdout: out.String(), stderr: errBuf.String()}, err
 }
 
 // ParseCPU reads "1", "1.5" or "500m" into a quota for a 100ms period.

@@ -113,6 +113,9 @@ func Run(ctx context.Context, t *task.Task, d Deps) error {
 		t.Fail(task.CodeVulnNotFound, "task has no target vulnerability")
 		return save(t)
 	}
+	// Everything that runs inside the sandbox goes through the audit wrapper,
+	// so each command's argv and both output streams are kept with the task.
+	d.Sandbox = &auditingSandbox{inner: d.Sandbox, t: t, save: save}
 	target := *t.Target
 	// Captured once the target is known: a resume must run against the same ref
 	// and the same vulnerability, not merely the same repository.

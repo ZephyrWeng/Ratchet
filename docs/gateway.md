@@ -371,6 +371,12 @@ ratchet ui --data /var/lib/ratchet --addr 0.0.0.0:18091
 - 接口：`GET /api/tasks`、`GET /api/tasks/{id}`，全部只读，无任何控制/写入端点；带 CSP 与 nosniff。
 - 部署：`deploy/ratchet-ui.service`（`User=ratchet`，`EnvironmentFile=/etc/ratchet.env`）。
 
+**命令级审计表**（`task.commands`，随任务落盘）：每个沙箱命令一条 `CommandRecord` —— `seq`、`stage`（执行时任务状态：editing / verifying / committing …）、`kind`、完整 `argv`、stdin 字节数、开始时刻、耗时、退出码、超时标记、**stdout 与 stderr 分开存档**（单流上限 64 KB，超限保留头尾并标 `truncated`/`total_bytes`），最多保留最近 200 条。由 `fix` 里的 `auditingSandbox` 包住 `sandbox.Exec` 自动捕获（git apply/commit/diff/rev-parse、Maven/Gradle 验证…）。
+
+界面详情页以**执行图谱（思维导图式 SVG）**呈现：中心是任务（仓库 + 修复/扫描），第一圈是阶段（准备 → 编辑 → 验证 → 重扫 → 提交），第二圈是叶子——每个沙箱命令一个节点（成功绿 ✓ / 失败红 ✗ / 告警琥珀 / 日志证据蓝），连线流动、节点按结果着色；**点击任意节点**右侧检查器显示该命令的 argv、stdout、stderr、退出码、耗时、输出字节数，可一键复制；下方另有可点击的**命令级审计表**（# / 阶段 / 命令 / 退出 / 耗时 / 输出）与折叠的文本时间线。旧任务（命令表上线前）自动回退为日志证据叶子。
+
+已知边界：重扫（本地 semgrep/trivy 适配器）与沙箱 `Prepare` 的 git clone/checkout 暂时不走 `sandbox.Exec`，因此**不在命令表内**（在上线与时间线里以日志/阶段体现）。
+
 界面上的"每一步"不是拼出来的，是**修复流程写进任务的日志**（`task.Logs`，每次状态变化都随任务落盘）：
 
 | 步骤 | 日志证据（示例） |
